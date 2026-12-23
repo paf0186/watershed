@@ -11,6 +11,7 @@ import { cloudWords, company, LEAD, nameWords, type Word } from "../data/words.t
 import * as s from "../state.ts";
 
 const FONT = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
+const PLAIN = `600 48px ${FONT}`, BOLD = `700 48px ${FONT}`;
 const GRID = 40;
 /** Letters smaller than this many pixels are not drawn, and fade in up to the second. */
 const LEAST = 8.5, CLEAR = 12;
@@ -25,7 +26,7 @@ export class WordScene {
   private where = new Map<number, number>();
   private grid = new Map<number, number[]>();
   private size = { w: 1000, h: 1000 };
-  private view = { width: 0, height: 0, ratio: 1, left: 0, right: 0 };
+  private view = { width: 0, height: 0, ratio: 1, left: 0, right: 0, top: 0 };
   private at = { x: 0, y: 0, k: 1 };
   private goal: { from: { x: number; y: number; k: number }; to: { x: number; y: number; k: number }; start: number; ms: number } | null = null;
   private whole = true;
@@ -109,8 +110,8 @@ export class WordScene {
     const size = { w: 1000 * Math.sqrt(this.aspect), h: 1000 / Math.sqrt(this.aspect) }, k = this.everything(size).k;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
     const title = (g: number) => {
-      const lines = wrap(m.core.subsystems[g].label, 18);
-      this.pen.font = `650 ${15 * rem}px ${FONT}`;
+      const lines = wrap(m.core.subsystems[g].label, this.view.width < 700 ? 12 : 18);
+      this.pen.font = `650 ${(this.view.width < 700 ? 13 : 15) * rem}px ${FONT}`;
       return { lines, w: (Math.max(...lines.map((text) => this.pen.measureText(text).width)) + 34) / k, h: ((lines.length * 18 + 10) * rem) / k };
     };
     const there = new Set(words.map((w) => w.group));
@@ -178,20 +179,20 @@ export class WordScene {
   // -- the camera ----------------------------------------------------------
 
   private shape(): number {
-    const { width, height, left, right } = this.view;
-    return Math.min(2.4, Math.max(0.55, (width - left - right) / Math.max(1, height)));
+    const { width, height, left, right, top } = this.view;
+    return Math.min(2.4, Math.max(0.55, (width - left - right) / Math.max(1, height - top)));
   }
 
-  resize(width: number, height: number, ratio: number, left: number, right: number): void {
+  resize(width: number, height: number, ratio: number, left: number, right: number, top: number): void {
     const first = !this.view.width;
-    this.view = { width, height, ratio, left, right };
+    this.view = { width, height, ratio, left, right, top };
     this.canvas.width = Math.round(width * ratio); this.canvas.height = Math.round(height * ratio);
     if (first || Math.abs(this.shape() / this.aspect - 1) > 0.12) this.build(); else if (this.whole) this.fit(); else this.redraw();
   }
 
   private everything(size = this.size): { x: number; y: number; k: number } {
-    const { width, height, left, right } = this.view, k = Math.min((width - left - right - 16) / size.w, (height - 16) / size.h);
-    return { k, x: left + (width - left - right - size.w * k) / 2, y: (height - size.h * k) / 2 };
+    const { width, height, left, right, top } = this.view, k = Math.min((width - left - right - 16) / size.w, (height - top - 16) / size.h);
+    return { k, x: left + (width - left - right - size.w * k) / 2, y: top + (height - top - size.h * k) / 2 };
   }
   private fit(): void { this.goal = null; this.at = this.everything(); this.whole = true; this.redraw(); }
   home(): void { this.fly(this.everything()); this.whole = true; }
@@ -280,6 +281,7 @@ export class WordScene {
     const age = s.still.value ? 1e6 : now - this.born, inks = this.slots.map((slot) => css(textColour(slot, dark)));
     const strong = this.slots.map((slot) => css(textColour(slot, dark, true))), taken: number[][] = [];
     let last = "", waiting = false;
+    let tint = "";
     const paint = (p: Placed, i: number, state: 0 | 1 | 2 | 3 | undefined) => {
       const px = p.font * at.k, x = at.x + p.x * at.k, y = at.y + p.y * at.k, word = this.words[p.word], over = p.word === this.hoverWord;
       const bright = state !== undefined || over, size = bright ? Math.max(px, 14) : px, grow = size / px;
@@ -295,19 +297,25 @@ export class WordScene {
       if (since < 260) waiting = true;
       const alpha = Math.min(1, Math.max(0, since / 260)) * (bright ? 1 : Math.min(1, ((size - LEAST) / (CLEAR - LEAST)) * 0.5 + 0.5)) * (lit && !bright ? 0.22 : 1);
       if (alpha <= 0) return;
-      const font = `${px > 24 || state === 3 ? 700 : 600} ${Math.round(size * 4) / 4}px ${FONT}`;
+      // One font for every size, scaled: a font of its own for each word is slow to set up.
+      const font = px > 24 || state === 3 ? BOLD : PLAIN, scale = (size / 48) * ratio;
       if (font !== last) pen.font = last = font;
       pen.globalAlpha = alpha;
       if (state === 3 || over || grow > 1) {
         pen.fillStyle = css(state === 3 ? ink : page);
         pen.beginPath(); pen.roundRect(x - wide / 2 - 4, y - tall / 2 - 3, wide + 8, tall + 6, Math.min(9, size * 0.3)); pen.fill();
         if (over && state !== 3) { pen.lineWidth = 1.5; pen.strokeStyle = css(ink); pen.stroke(); }
+        tint = "";
       }
-      pen.fillStyle = state === 3 ? css(page) : bright ? strong[word.group] : inks[word.group];
-      pen.fillText(word.text, x, y + p.base * at.k * grow);
+      const fill = state === 3 ? css(page) : bright ? strong[word.group] : inks[word.group];
+      if (fill !== tint) pen.fillStyle = tint = fill;
+      pen.setTransform(scale, 0, 0, scale, x * ratio, (y + p.base * at.k * grow) * ratio);
+      pen.fillText(word.text, 0, 0);
+      if (bright) pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
     this.placed.forEach((p, i) => { if (!lit?.has(p.word) && p.word !== this.hoverWord) paint(p, this.turn.get(i)!, undefined); });
-    this.names(css(page), css(ink), dark); last = "";
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.names(css(page), css(ink), dark); last = tint = "";
     if (lit) for (const [w, state] of [...lit].sort((a, b) => b[1] - a[1])) { const i = this.where.get(w); if (i !== undefined && w !== this.hoverWord) paint(this.placed[i], 0, state); }
     const over = this.where.get(this.hoverWord);
     if (over !== undefined) paint(this.placed[over], 0, lit?.get(this.hoverWord));
@@ -319,10 +327,11 @@ export class WordScene {
   private names(page: string, ink: string, dark: boolean): void {
     const { pen, at, view } = this, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
     this.titles = [];
-    pen.font = `650 ${15 * rem}px ${FONT}`; pen.textBaseline = "middle";
+    pen.font = `650 ${(this.view.width < 700 ? 13 : 15) * rem}px ${FONT}`; pen.textBaseline = "middle";
     for (const r of this.cloud?.regions ?? []) {
+      if (!r.title) continue;
       const { lines } = r.title, w = Math.max(...lines.map((text) => pen.measureText(text).width)) + 32, h = (lines.length * 18 + 6) * rem;
-      const x = at.x + r.title.x * at.k, y = Math.max(h / 2 + 6, at.y + r.title.y * at.k);
+      const x = at.x + r.title.x * at.k, y = Math.max(view.top + h / 2 + 6, at.y + r.title.y * at.k);
       if (y > at.y + r.y * at.k || x + w / 2 < view.left || x - w / 2 > view.width || y - h / 2 > view.height) continue;
       this.titles.push({ group: r.group, x, y, w, h });
       pen.globalAlpha = 0.86; pen.fillStyle = page; pen.beginPath(); pen.roundRect(x - w / 2, y - h / 2, w, h, 13 * rem); pen.fill(); pen.globalAlpha = 1;

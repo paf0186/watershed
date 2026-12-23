@@ -6,6 +6,8 @@ export interface Past {
   lines: Float32Array;
   /** Month of the last change, -1 for none. */
   last: Int32Array;
+  /** Average month of the lines changed, -1 for none. A commit across all files hardly moves it. */
+  age: Float32Array;
   /** Who changed the most lines, -1 for nobody. */
   main: Int32Array;
   /** The chosen person's share of the lines changed, 0 to 1. */
@@ -14,15 +16,16 @@ export interface Past {
 
 export function past(model: Model, period: [number, number] | null, person: number | null): Past {
   const n = model.nFiles, h = model.history;
-  const out: Past = { commits: new Float32Array(n), lines: new Float32Array(n), last: new Int32Array(n).fill(-1),
+  const out: Past = { commits: new Float32Array(n), lines: new Float32Array(n), last: new Int32Array(n).fill(-1), age: new Float32Array(n).fill(-1),
     main: new Int32Array(n).fill(-1), share: new Float32Array(n) };
   if (!h) return out;
   const { file, who, month, n: count, lines } = h.rows;
   const [from, to] = period ?? [0, h.months];
-  const top = new Float32Array(n);
+  const top = new Float32Array(n), when = new Float32Array(n);
   let sums = new Map<number, number>(), at = -1;
   // Rows come sorted by file, so one file's people fit in one small map.
   const close = () => {
+    if (out.commits[at]) out.age[at] = when[at] / (out.lines[at] + 0.01 * out.commits[at]);
     for (const [w, sum] of sums) if (sum > top[at]) { top[at] = sum; out.main[at] = w; }
     if (person !== null && at >= 0) out.share[at] = (sums.get(person) ?? 0) / Math.max(1, out.lines[at]);
     sums = new Map();
@@ -31,6 +34,7 @@ export function past(model: Model, period: [number, number] | null, person: numb
     if (file[i] !== at) { if (at >= 0) close(); at = file[i]; }
     if (month[i] < from || month[i] > to) continue;
     out.commits[at] += count[i]; out.lines[at] += lines[i];
+    when[at] += month[i] * (lines[i] + 0.01 * count[i]);
     out.last[at] = Math.max(out.last[at], month[i]);
     sums.set(who[i], (sums.get(who[i]) ?? 0) + lines[i] + 0.01);
   }
@@ -85,4 +89,26 @@ const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 export function monthName(model: Model, month: number): string {
   const m = model.history!.first + month;
   return `${MONTHS[m % 12]} ${Math.floor(m / 12)}`;
+}
+
+/** What one person worked on: files with the most lines first, and who else changed the same files. */
+export function workOf(model: Model, who: number, period: [number, number] | null) {
+  const h = model.history!, { file, who: by, month, n, lines } = h.rows, [from, to] = period ?? [0, h.months];
+  const mine = new Map<number, { file: number; lines: number; commits: number }>(), work = { lines: 0, commits: 0, first: Infinity, last: -1 };
+  const inside = (i: number) => month[i] >= from && month[i] <= to;
+  for (let i = 0; i < file.length; i++) {
+    if (by[i] !== who || !inside(i)) continue;
+    const had = mine.get(file[i]) ?? { file: file[i], lines: 0, commits: 0 };
+    had.lines += lines[i]; had.commits += n[i]; mine.set(file[i], had);
+    work.lines += lines[i]; work.commits += n[i]; work.first = Math.min(work.first, month[i]); work.last = Math.max(work.last, month[i]);
+  }
+  // Someone counts for as much of a file as both of them changed.
+  const near = new Map<number, number>();
+  for (let i = 0; i < file.length;) {
+    const f = file[i], own = mine.get(f)?.lines ?? 0, others = new Map<number, number>();
+    for (; i < file.length && file[i] === f; i++) if (own && by[i] !== who && inside(i)) others.set(by[i], (others.get(by[i]) ?? 0) + lines[i]);
+    for (const [w, sum] of others) near.set(w, (near.get(w) ?? 0) + Math.min(own, sum));
+  }
+  return { ...work, files: [...mine.values()].sort((a, b) => b.lines - a.lines),
+    near: [...near].map(([w, sum]) => ({ who: w, lines: sum })).sort((a, b) => b.lines - a.lines).slice(0, 12) };
 }

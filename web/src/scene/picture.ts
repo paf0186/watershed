@@ -1,11 +1,11 @@
 import { batch, effect, signal } from "@preact/signals";
 import type { Model } from "../data/model.ts";
-import { bands, past, type Past } from "../data/past.ts";
+import { bands, monthName, past, type Past } from "../data/past.ts";
 import { CODE } from "../data/types.ts";
 import * as s from "../state.ts";
 import { apart, groupColour, mix, oklch, parse, ramp, type RGB } from "./colour.ts";
 import { Labels } from "./labels.ts";
-import { clustersLayout, colourSlots, layersLayout, LAYERS, MAP, mapLayout, plates, STRIDE, type Layout, type Plate } from "./layouts.ts";
+import { clustersLayout, colourSlots, layersLayout, MAP, mapLayout, plates, STRIDE, type Layout, type Plate } from "./layouts.ts";
 import { Stage, type Flow, type Tile } from "./stage.ts";
 import { rows } from "./treemap.ts";
 
@@ -18,7 +18,7 @@ export const key = signal<{ title: string; items: Key[]; ramp?: { from: string; 
 export const drawn = signal({ out: 0, in: 0, climb: 0 });
 
 const HOME = {
-  map: { yaw: -0.32, pitch: 0.88 }, layers: { yaw: -0.1, pitch: 0.16 }, clusters: { yaw: -0.5, pitch: 0.4, margin: 0.72 },
+  map: { yaw: -0.32, pitch: 0.88 }, layers: { yaw: -0.1, pitch: 0.16, margin: 1.02 }, clusters: { yaw: -0.5, pitch: 0.4, margin: 0.72 },
 };
 export type Scene3D = keyof typeof HOME;
 export const is3D = (view: s.View): view is Scene3D => view in HOME;
@@ -84,6 +84,9 @@ export class Picture {
 
   get blocks(): number { return this.model ? this.model.nFiles + this.ground.length : 0; }
 
+  private room = signal(1.4);
+  private drawnRoom = 0;
+
   // -- where things are ----------------------------------------------------
 
   private doLayout(): void {
@@ -92,7 +95,7 @@ export class Picture {
     if (metric === "changes") { s.historyReady.value; s.period.value; }
     if (!model || model !== this.model) return;
     const scene = is3D(view) ? view : this.scene, first = this.opened !== model;
-    const shape = { shown, height: this.heights(model, metric), relief };
+    const shape = { shown, height: this.heights(model, metric), relief, room: this.room.value };
     const layout = scene === "map" ? mapLayout(model, this.ground, shape)
       : scene === "layers" ? layersLayout(model, this.ground, shape)
         : clustersLayout(model, this.ground, shape, by);
@@ -102,7 +105,8 @@ export class Picture {
     this.stage.contour = scene === "map" ? MAP.tall / 10 : 1e6;
     this.stage.tileShow = scene === "map";
     this.stage.setFlowShape(scene === "clusters" ? 0.35 : scene === "layers" ? 0.25 : 0.6, scene === "map" ? 1.5 : 0.25);
-    this.stage.setLayout(layout, first ? 0 : changed ? 1000 : 450, scene === "map");
+    this.stage.setLayout(layout, first || shape.room !== this.drawnRoom ? 0 : changed ? 1000 : 450, scene === "map");
+    this.drawnRoom = shape.room;
     if (first) {
       this.opened = model;
       this.stage.home(0, HOME[scene]);
@@ -188,10 +192,12 @@ export class Picture {
       ? [{ label: g.label, colour: css(groupColour(this.slots[i], 0.6, dark)), group: i }] : []));
 
     if (who !== null && ready) {
-      const share = this.digest!.share, name = model.history!.people[who].name;
-      key.value = { title: `${name}'s share of the lines changed`, items: [],
-        ramp: { from: "none", to: "all", colours: steps((t) => mix(groupColour(-1, 0.2, dark), this.palette.water, t)) } };
-      return (f) => (share[f] > 0 ? mix(grey(f), this.palette.water, 0.12 + 0.88 * share[f]) : grey(f));
+      // Few people have most of a file, so the strongest colour is for as much as this one has anywhere.
+      const share = this.digest!.share, name = model.history!.people[who].name, own = share.filter((v, f) => v > 0 && files.kind[f] === CODE);
+      const top = Math.max(0.02, quantile(own, 0.96)), at = (t: number) => mix(groupColour(-1, 0.12, dark), this.palette.water, t ** 0.8);
+      key.value = { title: `${name}'s share of the lines changed in each file`, items: [],
+        ramp: { from: "none", to: top > 0.97 ? "all" : `${Math.round(top * 100)}% or more`, colours: steps(at) } };
+      return (f) => (share[f] > 0 ? at(0.1 + 0.9 * Math.min(1, share[f] / top)) : grey(f));
     }
     if (mode === "level") {
       const deep = (t: number): RGB => dark ? oklch(0.34 + 0.5 * t, 0.07 + 0.02 * t, 262 - 90 * t) : oklch(0.52 + 0.4 * t, 0.09 - 0.03 * t, 262 - 90 * t);
@@ -211,12 +217,13 @@ export class Picture {
     if (mode === "changes" && ready)
       return heat((f) => Math.sqrt(this.digest!.commits[f]), "Times changed", "few", "many");
     if (mode === "changed" && ready) {
-      const h = model.history!, last = this.digest!.last, age = (t: number) => ramp(t ** 1.6, dark);
-      const colours = Array.from({ length: 64 }, (_, i) => age(i / 63));
-      this.stage.setRamp(colours);
-      const year = (m: number) => String(Math.floor((h.first + m) / 12));
-      key.value = { title: "Last changed", items: [], ramp: { from: year(0), to: year(h.months - 1), colours: steps(age) } };
-      return (f) => (last[f] >= 0 ? age(last[f] / h.months) : grey(f));
+      const h = model.history!, age = this.digest!.age, all = age.filter((v, f) => v >= 0 && files.kind[f] === CODE);
+      const from = quantile(all, 0.03), to = Math.max(from + 1, quantile(all, 0.97));
+      const at = (month: number) => ramp(Math.min(1, Math.max(0, (month - from) / (to - from))), dark);
+      this.stage.setRamp(Array.from({ length: 64 }, (_, i) => at((i / 63) * h.months)));
+      const name = (month: number) => (h.months > 48 ? String(Math.floor((h.first + month) / 12)) : monthName(model, Math.round(month)));
+      key.value = { title: "When it changed", items: [], ramp: { from: name(from), to: name(to), colours: steps((t) => at(from + t * (to - from))) } };
+      return (f) => (age[f] >= 0 ? at(age[f]) : grey(f));
     }
     if (mode === "people" && ready) {
       const h = model.history!, main = this.digest!.main, sums = new Map<number, number>();
@@ -327,7 +334,7 @@ export class Picture {
     if (!model || !this.layout || !is3D(view)) return;
     if (!tide || view === "clusters") { if (this.framed) this.stage.setTide(null, 300); return; }
     // The level itself, not the picture's height, so that the cover means the same in both views.
-    const y = view === "map" ? 1.05 + tide * MAP.tall * Math.max(0.05, s.relief.value) : tide * (LAYERS.tall + 1.5);
+    const y = view === "map" ? 1.05 + tide * MAP.tall * Math.max(0.05, s.relief.value) : tide * (this.layout.tall + 1.5);
     this.stage.setTide(y, 160);
   }
 
@@ -335,7 +342,10 @@ export class Picture {
 
   /** After the window or a panel changed size: show everything again if everything was showing. */
   refit(): void {
-    if (this.stage.whole) this.stage.home(0, HOME[this.scene]);
+    const { width, height } = this.stage.size, { left, right, top, bottom } = this.stage.edges;
+    if (!this.stage.whole && this.framed) return;
+    this.room.value = Math.round(12 * (width - left - right) / Math.max(1, height - top - bottom)) / 12;
+    if (this.framed) this.stage.home(0, HOME[this.scene]);
   }
 
   home(): void {

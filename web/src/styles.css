@@ -202,7 +202,7 @@ button.row:hover, .row[aria-selected="true"], .row.on { background: var(--surfac
 .route, .path-card, .reach { padding: 0.8rem 0.9rem; display: grid; gap: 0.65rem; box-shadow: none; background: var(--surface-2); }
 .route header { display: flex; gap: 0.5rem; justify-content: space-between; }
 .say { font-size: var(--md); line-height: 1.5; }
-.stops { max-height: 15rem; overflow: auto; margin: 0 -0.3rem; scrollbar-width: thin; }
+.stops { position: relative; max-height: 15rem; overflow: auto; margin: 0 -0.3rem; scrollbar-width: thin; }
 .stops button { display: flex; gap: 0.6rem; align-items: baseline; width: 100%; padding: 0.2rem 0.4rem; border-radius: var(--radius-sm); font-size: var(--sm); overflow-wrap: anywhere; }
 .stops button:hover { background: var(--surface-3); }
 .stops button[aria-current] { background: var(--wash); font-weight: 650; }
@@ -305,6 +305,7 @@ button.call:hover { background: var(--surface-3); }
 .table td { padding: 0.35rem 0.7rem; white-space: nowrap; }
 .table .num { font-variant-numeric: tabular-nums; }
 
+.legend-title { font-size: var(--sm); margin-bottom: 0.35rem; }
 .words canvas { cursor: grab; }
 .words canvas:active { cursor: grabbing; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -328,8 +329,16 @@ button.call:hover { background: var(--surface-3); }
   .brand span { display: none; }
   .top nav { overflow-x: auto; scrollbar-width: none; }
   .projects { border: 0; padding: 0; }
+  .top { flex-wrap: wrap; gap: 0.1rem 0.4rem; }
+  .projects { flex: 1; min-width: 0; }
+  .projects button { padding: 0.4rem 0.6rem; }
   .views { order: 3; width: 100%; }
-  .scene-foot { left: 0.6rem; right: 3.6rem; bottom: 0.6rem; }
+  .top-end { gap: 0; }
+  .wide-only { display: none; }
+  .camera { grid-auto-flow: column; right: 0.6rem; top: 0.6rem; }
+  .camera .icon-button { width: 2.3rem; }
+  .scene-foot { left: 0.6rem; right: 0.6rem; bottom: 0.6rem; }
+  .controls { max-height: calc(100% - 1.2rem); z-index: 2; }
   .controls { left: 0.6rem; top: 0.6rem; }
   .flat { padding: 1rem; }
   .trace-card { width: min(24rem, 84vw); }

@@ -14,13 +14,16 @@ interface Label {
   style: "place" | "roof" | "name" | "stop" | "axis";
   /** Shown whatever is in the way. */
   must?: boolean;
-  /** Moves up to where there is room. */
-  lift?: boolean;
+  /** Where else it may go when its place is taken, in pixels. */
+  or?: readonly (readonly [number, number])[];
   colour?: string;
 }
 
 const FONT = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
 const MONO = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
+
+const HERE = [[0, 0]] as const, ABOVE = [[0, 0], [0, -44], [0, -88], [0, -132]] as const;
+const AROUND = [[0, 0], [0, -16], [0, 16], [0, -30], [0, 30], [-34, 0], [34, 0], [-34, -20], [34, -20], [-34, 20], [34, 20]] as const;
 
 /** Words on lines of about `most` letters. */
 export function wrap(text: string, most: number): string[] {
@@ -46,7 +49,11 @@ export class Labels {
     void document.fonts?.ready.then(() => { this.widths.clear(); picture.stage.redraw(); });
   }
 
-  reset(): void { this.alpha.clear(); }
+  /** Cards over the picture, where a name would not show. */
+  covers: number[][] = [];
+  private spot = new Map<string, number>();
+
+  reset(): void { this.alpha.clear(); this.spot.clear(); }
 
   resize(width: number, height: number, ratio: number): void {
     this.ratio = ratio;
@@ -64,11 +71,11 @@ export class Labels {
 
   /** Draw what fits. Says whether names are still fading. */
   draw(now: number): boolean {
-    const { pen, picture } = this, { width, height } = picture.stage.size, { left } = picture.stage.edges;
+    const { pen, picture } = this, { width, height } = picture.stage.size, { left, right } = picture.stage.edges;
     pen.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     pen.clearRect(0, 0, width, height);
     if (!picture.model || !picture.layout) return false;
-    const taken: number[][] = [], seen = new Set<string>(), step = Math.min(1, (now - this.last) / 140);
+    const taken: number[][] = this.covers.slice(), seen = new Set<string>(), step = Math.min(1, (now - this.last) / 140);
     this.last = now;
     let fading = false;
     const wanted = this.collect();
@@ -76,23 +83,27 @@ export class Labels {
     for (const tier of wanted) {
       tier.sort((a, b) => +(this.alpha.has(b.id)) - +(this.alpha.has(a.id)));
       for (const label of tier) {
-        const font = `${label.weight} ${label.size * this.scale}px ${label.style === "roof" || label.style === "name" ? MONO : FONT}`;
-        const lines = label.lines ?? [label.text], w = Math.max(...lines.map((text) => this.width(text, font)));
-        const h = label.size * this.scale * (1.25 + (lines.length - 1) * 1.15), pad = label.style === "roof" ? 2 : 6;
-        if (label.style === "place" || label.style === "axis") {
-          // A name whose place is in view stays whole, clear of the card at the left.
-          const low = left + w / 2 + 8, high = width - w / 2 - 8;
-          if (label.x > left - 30 && label.x < width + 30 && low < high) label.x = Math.min(high, Math.max(low, label.x));
+        const spots = label.or ?? HERE, kept = this.spot.get(label.id) ?? 0;
+        let font = "", lines: string[] = [], w = 0, h = 0, box: number[] | null = null;
+        // The place it had goes first, so that a name does not jump about.
+        for (let k = -1; k < spots.length * (label.or ? 2 : 1) && !box; k++) {
+          const at = k < 0 ? kept : k, small = at >= spots.length, [dx, dy] = spots[at % spots.length], size = small ? Math.min(label.size, 15) : label.size;
+          font = `${label.weight} ${size * this.scale}px ${label.style === "roof" || label.style === "name" ? MONO : FONT}`;
+          lines = label.lines ?? [label.text]; w = Math.max(...lines.map((text) => this.width(text, font)));
+          h = size * this.scale * (1.25 + (lines.length - 1) * 1.15);
+          const pad = label.style === "roof" ? 2 : 6, y = label.y + dy * this.scale;
+          let x = label.x + dx * this.scale;
+          if (label.style === "place" || label.style === "axis") {
+            // A name whose place is in view stays whole, clear of the card at the left.
+            const low = left + w / 2 + 8, high = width - right - w / 2 - 4;
+            if (x > left - 30 && x < width + 30 && low < high) x = Math.min(high, Math.max(low, x));
+          }
+          const next = [x - w / 2 - pad, y - h / 2 - pad / 2, x + w / 2 + pad, y + h / 2 + pad / 2];
+          if (next[2] < 0 || next[0] > width || next[3] < 0 || next[1] > height) continue;
+          if (!label.must && taken.some((t) => t[0] < next[2] && t[2] > next[0] && t[1] < next[3] && t[3] > next[1])) continue;
+          box = next; label.x = x; label.y = y; label.size = size; this.spot.set(label.id, at);
         }
-        const at = (up: number) => [label.x - w / 2 - pad, label.y - up - h / 2 - pad / 2, label.x + w / 2 + pad, label.y - up + h / 2 + pad / 2];
-        const free = (box: number[]) => !taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1]);
-        let box = at(0);
-        if (box[2] < 0 || box[0] > width || box[3] < 0 || box[1] > height) continue;
-        if (label.lift) for (let up = 0; up < 5 && !free(box); up++) {
-          box = at((up + 1) * h * 0.55);
-          if (free(box)) label.y -= (up + 1) * h * 0.55;
-        }
-        if (!label.must && !free(box)) continue;
+        if (!box) { this.spot.delete(label.id); continue; }
         taken.push(box); seen.add(label.id);
         const alpha = s.still.value ? 1 : Math.min(1, (this.alpha.get(label.id) ?? 0) + step);
         if (alpha < 1) fading = true;
@@ -166,13 +177,13 @@ export class Labels {
       const size = scene === "map" ? 19 : 16;
       const lines = wrap(sub.label, scene === "map" ? 16 : 12);
       places.push({ id: `g${g}`, text: sub.label, lines, x: p.x, y: p.y - (scene === "layers" ? (lines.length - 1) * size * this.scale * 0.6 : 0),
-        size, weight: 700, style: "place", lift: scene === "layers" });
+        size, weight: 700, style: "place", or: scene === "layers" ? ABOVE : AROUND });
     }
     if (scene === "layers") {
       const x = layout.min[0] - 2;
-      for (const [text, y] of [["Calls the others", layout.max[1] - 6], ["Called by the others", 3]] as const) {
+      for (const [text, y] of [["Calls the others", layout.tall], ["Called by the others", 3]] as const) {
         const p = stage.project(x, y, 0);
-        if (p.z < 1) places.push({ id: text, text, lines: wrap(text, 9), x: p.x - 44, y: p.y, size: 14, weight: 500, style: "axis" });
+        if (p.z < 1) places.push({ id: text, text, lines: wrap(text, 9), x: p.x - 44, y: p.y, size: 14, weight: 500, style: "axis", or: AROUND });
       }
     }
 
@@ -188,7 +199,7 @@ export class Labels {
       const parts = new Map<number, boolean>();
       picture.ground.forEach((p) => { if (p.dir) parts.set(p.group, parts.has(p.group)); });
       picture.ground.forEach((plate, k) => {
-        if (!plate.dir || !parts.get(plate.group)) return;
+        if (!plate.dir || plate.dir === "." || !parts.get(plate.group)) return;
         const i = (model.nFiles + k) * STRIDE, w = b[i + 3];
         if (!w || (focus.size && !focus.has(plate.group))) return;
         const z = b[i + 2] + b[i + 5] / 2, left = stage.project(b[i] - w / 2, b[i + 1], z), right = stage.project(b[i] + w / 2, b[i + 1], z);

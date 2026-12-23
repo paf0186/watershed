@@ -354,7 +354,7 @@ uniform vec4 uShore;
 out vec2 vAt;
 void main() {
   vAt = position.xz;
-  vec3 world = vec3(mix(uShore.x, uShore.z, position.x + 0.5), uTide, mix(uShore.y, uShore.w, position.z + 0.5));
+  vec3 world = vec3(mix(uShore.x, uShore.y, position.x + 0.5), uTide, mix(uShore.z, uShore.w, position.z + 0.5));
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
 `;

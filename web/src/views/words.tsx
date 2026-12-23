@@ -19,7 +19,7 @@ export function Words() {
   const [over, setOver] = useState<Word | null>(null), [open, setOpen] = useState(innerWidth > 760), m = s.model.value!, of = s.cloudOf.value;
   const fit = () => {
     const { width, height } = box.current!.getBoundingClientRect();
-    if (width && height) scene.current?.resize(width, height, Math.min(2, devicePixelRatio || 1), open && width >= 700 ? card.current!.offsetWidth + 24 : 0, width >= 700 ? 58 : 0);
+    if (width && height) scene.current?.resize(width, height, Math.min(2, devicePixelRatio || 1), open && width >= 700 ? card.current!.offsetWidth + 24 : 0, width >= 700 ? 58 : 0, width >= 700 ? 0 : 46);
   };
   useEffect(() => {
     theWords = scene.current = new WordScene(canvas.current!, setOver);

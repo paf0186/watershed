@@ -1,8 +1,8 @@
 import { batch, useComputed } from "@preact/signals";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { tourRoute } from "../address.ts";
 import type { Caller, Model, Site } from "../data/model.ts";
-import { monthName, peopleOf } from "../data/past.ts";
+import { monthName, peopleOf, workOf } from "../data/past.ts";
 import { path } from "../data/routes.ts";
 import { fileLinks } from "../scene/picture.ts";
 import { company, using } from "../data/words.ts";
@@ -19,7 +19,7 @@ export function Panel() {
     {s.route.value && <RouteCard />}
     {s.pathFrom.value !== null && <PathCard />}
     {place ? (place.func !== null ? <FuncPanel key={`f${place.func}`} f={place.func} /> : <FilePanel key={`p${place.file}`} f={place.file} />)
-      : s.word.value && s.view.value === "words" ? <WordPanel key={s.word.value} word={s.word.value} /> : !s.route.value && <ProjectPanel />}
+      : s.word.value && s.view.value === "words" ? <WordPanel key={s.word.value} word={s.word.value} /> : s.route.value ? null : s.person.value !== null && s.historyReady.value ? <PersonPanel key={`w${s.person.value}`} who={s.person.value} /> : <ProjectPanel />}
   </aside>;
 }
 
@@ -184,6 +184,33 @@ function People({ inFile, title }: { inFile: (f: number) => boolean; title: stri
     <p class="quiet">By lines added and removed{period ? " in the chosen months" : ""}. Pick someone to light up what they work on.</p></Section>;
 }
 
+// -- a person ----------------------------------------------------------------
+
+function PersonPanel({ who }: { who: number }) {
+  const m = s.model.value!, period = s.period.value, shown = s.shown.value, work = useMemo(() => workOf(m, who, period), [who, period]);
+  const files = work.files.filter((x) => shown[x.file]), groups = useMemo(() => {
+    const sums = new Map<number, number>();
+    for (const x of work.files) if (shown[x.file]) sums.set(m.groupOf(x.file), (sums.get(m.groupOf(x.file)) ?? 0) + x.lines);
+    return [...sums].filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  }, [work, shown]);
+  const total = groups.reduce((sum, [, n]) => sum + n, 0) || 1, most = work.near[0]?.lines || 1;
+  return <>
+    <p class="crumb">Someone who works on it<button class="icon-button small" aria-label="Close" title="Close (Esc)" onClick={() => { s.person.value = null; }}><Icon name="close" size={18} /></button></p>
+    <h2>{m.history!.people[who].name}</h2>
+    {work.last < 0 ? <p class="quiet">No commits in these months.</p> : <>
+      <p class="quiet">{monthName(m, work.first)} to {monthName(m, work.last)}</p>
+      <Facts items={[["Files", count(files.length)], ["Lines added or removed", count(files.reduce((sum, x) => sum + x.lines, 0))]]} />
+      <Section title="Subsystems" note="share of their lines">
+        <ul class="list">{groups.slice(0, 8).map(([g, n]) => <li key={g} class="row person"><Swatch group={g} /><span class="row-main">{m.core.subsystems[g].label}<Bar share={n / total} colour={colourOf(g)} /></span>
+          <span class="row-note">{Math.max(1, Math.round((n / total) * 100))}%</span></li>)}</ul></Section>
+      <Section title="Files" note="most lines first"><Short items={files} first={10} noun="files" each={(x) => <FileRow key={x.file} f={x.file} note={`${count(x.lines)} lines`} />} /></Section>
+      {work.near.length > 0 && <Section title="In the same files" note="by lines that overlap">
+        <ul class="list">{work.near.map((p) => <li key={p.who}><button class="row person" onClick={() => { s.person.value = p.who; }}>
+          <span class="row-main">{m.history!.people[p.who].name}<Bar share={p.lines / most} /></span></button></li>)}</ul></Section>}
+    </>}
+  </>;
+}
+
 // -- a function --------------------------------------------------------------
 
 function FuncPanel({ f }: { f: number }) {
@@ -297,12 +324,17 @@ function PathCard() {
 // -- a route -----------------------------------------------------------------
 
 function RouteCard() {
-  const r = s.route.value!, m = s.model.value!, stop = r.stops[r.at], last = r.stops.length - 1;
+  const r = s.route.value!, m = s.model.value!, stop = r.stops[r.at], last = r.stops.length - 1, list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    // Only the list moves, not the panel around it.
+    const at = list.current!.children[r.at] as HTMLElement, box = list.current!;
+    box.scrollTop = at.offsetTop - (box.clientHeight - at.offsetHeight) / 2;
+  }, [r.at, r.title]);
   return <section class="card route" aria-label={r.title}>
     <header><h2>{r.title}</h2><button class="icon-button small" aria-label="Leave" title="Leave (Esc)" onClick={() => batch(() => { s.startRoute(null); s.select(null); })}><Icon name="close" size={18} /></button></header>
     {r.at === 0 && r.about && <p>{r.about}</p>}
     {stop.say && <p class="say" aria-live="polite">{stop.say}</p>}
-    <ol class="stops">{r.stops.map((x, i) => <li key={i}><button aria-current={i === r.at ? "step" : undefined} onClick={() => s.goStop(i)}>
+    <ol class="stops" ref={list}>{r.stops.map((x, i) => <li key={i}><button aria-current={i === r.at ? "step" : undefined} onClick={() => s.goStop(i)}>
       <span class="stop-no">{i + 1}</span><code>{m.funcName(x.f)}</code>{x.jump && i > 0 && <span class="tag" title="Not a call: control gets here another way">not a call</span>}</button></li>)}</ol>
     <div class="actions"><button class="button" disabled={r.at === 0} onClick={() => s.goStop(r.at - 1)}><Icon name="back" size={16} /> Back</button>
       <button class="button strong" disabled={r.at === last} onClick={() => s.goStop(r.at + 1)}>Next <Icon name="next" size={16} /></button>

@@ -32,6 +32,7 @@ function Search() {
         <Swatch group={m.groupOf(h.file)} /><span class="row-main"><code>{h.func === null ? m.names[h.file] : `${m.funcName(h.func)}()`}</code></span>
         <span class="row-note">{h.func === null ? m.dirs[h.file] || "." : m.files.path[h.file]}</span></li>)}</ul>
     {text && !hits.length && <p class="quiet">Nothing has that name.</p>}
+    {!text && <button class="more" onClick={() => { s.dialog.value = "stack"; }}>Or paste a stack trace</button>}
   </Dialog>;
 }
 

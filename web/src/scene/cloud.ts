@@ -3,7 +3,7 @@ import { rows } from "./treemap.ts";
 
 /** A word in its place: the box of its letters, and the font size. All in the cloud's own units. */
 export interface Placed { word: number; x: number; y: number; w: number; h: number; font: number; /** From the middle down to the baseline. */ base: number }
-export interface Region { group: number; x: number; y: number; title: { lines: string[]; x: number; y: number } }
+export interface Region { group: number; x: number; y: number; title: { lines: string[]; x: number; y: number } | null }
 /** What a font does with a text, for a font size of 1. */
 export interface Ink { w: number; up: number; down: number }
 export interface Cloud { w: number; h: number; cols: number; lines: number; cell: number; owner: Int16Array; regions: Region[]; placed: Placed[] }
@@ -163,14 +163,14 @@ export function cloud(words: Word[], groups: { group: number; rank: number; weig
     }
     if (!n) return;
     const page = new Page(cols, lines, full, Math.floor(y0 / CELL), Math.ceil(y1 / CELL) + 1), t = g.title, mid = mx / n;
-    let ty = y0 + t.h / 2, tx = mid;
-    find: for (; ty < my / n; ty += CELL) for (let off = 0; off < (x1 - x0) / 2; off += CELL * 3) for (const side of off ? [1, -1] : [1])
-      if (page.take(mid + off * side, ty, t.w, t.h)) { tx = mid + off * side; break find; }
-    regions.push({ group: g.group, x: mid, y: my / n, title: { lines: t.lines, x: tx, y: ty } });
+    let ty = y0 + t.h / 2, tx = mid, named = false;
+    find: for (; ty < y0 + (y1 - y0) * 0.45; ty += CELL) for (let off = 0; off < (x1 - x0) / 2; off += CELL * 3) for (const side of off ? [1, -1] : [1])
+      if (page.take(mid + off * side, ty, t.w, t.h)) { tx = mid + off * side; named = true; break find; }
+    regions.push({ group: g.group, x: mid, y: my / n, title: named ? { lines: t.lines, x: tx, y: ty } : null });
     const ids: number[] = [];
     words.forEach((word, i) => { if (word.group === g.group) ids.push(i); });
-    const top = ty + t.h / 2;
-    placed.push(...pack(words, ids, page, { x: mid, y: (top + y1) / 2, w: x1 - x0, h: y1 - top }, ink, lead, n * CELL * CELL - t.w * t.h, least));
+    const top = named ? ty + t.h / 2 : y0;
+    placed.push(...pack(words, ids, page, { x: mid, y: (top + y1) / 2, w: x1 - x0, h: y1 - top }, ink, lead, n * CELL * CELL - (named ? t.w * t.h : 0), least));
   });
   const names = Int16Array.from(owner, (k) => (k < 0 ? -1 : order[k].group));
   return { w, h, cols: wide, lines: high, cell: COARSE, owner: names, regions, placed };

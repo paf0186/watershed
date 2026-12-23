@@ -15,6 +15,8 @@ export interface Layout {
   max: [number, number, number];
   /** Where a subsystem's name goes. */
   anchors: Map<number, [number, number, number]>;
+  /** How high the highest call level is. */
+  tall: number;
 }
 
 export interface Shape {
@@ -24,9 +26,11 @@ export interface Shape {
   height: Float32Array;
   /** 0 for a flat map, 1 for the full relief. */
   relief: number;
+  /** The room on the screen: its width over its height. */
+  room: number;
 }
 
-export const MAP = { width: 152, depth: 104, tall: 15 };
+export const MAP = { area: 15800, tall: 15 };
 
 /** Subsystems and their directories, small directories joined to the one above them. */
 export function plates(model: Model): Plate[] {
@@ -59,7 +63,7 @@ const area = (lines: number) => Math.max(lines, 14);
 function empty(model: Model, ground: Plate[]): Layout {
   return {
     boxes: new Float32Array((model.nFiles + ground.length) * STRIDE),
-    min: [Infinity, 0, Infinity], max: [-Infinity, 0, -Infinity], anchors: new Map(),
+    min: [Infinity, 0, Infinity], max: [-Infinity, 0, -Infinity], anchors: new Map(), tall: 0,
   };
 }
 
@@ -91,7 +95,9 @@ export function mapLayout(model: Model, ground: Plate[], shape: Shape): Layout {
     .filter((g) => g.plate.dir === "" && g.files.length)
     .map((g) => ({ ...g, rank: rank(model, g.files) }))
     .sort((a, b) => b.rank - a.rank);
-  const whole: Rect = { x: -MAP.width / 2, z: -MAP.depth / 2, w: MAP.width, d: MAP.depth };
+  // The map takes the shape that fills the room when it is seen from where it is first seen.
+  const { room } = shape, aspect = Math.min(1.8, Math.max(0.8, (0.86 * room - 0.31) / Math.max(0.3, 0.95 - 0.24 * room)));
+  const w = Math.sqrt(MAP.area * aspect), d = MAP.area / w, whole: Rect = { x: -w / 2, z: -d / 2, w, d };
   // A small subsystem still needs room for its name.
   const all = groups.reduce((sum, g) => sum + size(g.files), 0);
   const spots = rows(groups.map((g) => Math.max(size(g.files), all * 0.022)), whole);
@@ -155,7 +161,7 @@ export function columns(model: Model, groups: number[], shown: Uint8Array): numb
  * are far apart; `apart` says how far two slots are.
  */
 export function colourSlots(model: Model, ground: Plate[], apart: (a: number, b: number) => number): number[] {
-  const shape = { shown: Uint8Array.from(model.files.kind, (k) => +(k === 0)), height: new Float32Array(model.nFiles), relief: 0 };
+  const shape = { shown: Uint8Array.from(model.files.kind, (k) => +(k === 0)), height: new Float32Array(model.nFiles), relief: 0, room: 1.2 };
   const { boxes } = mapLayout(model, ground, shape), box = new Map<number, Float32Array>();
   ground.forEach((p, i) => { if (!p.dir) box.set(p.group, boxes.subarray((model.nFiles + i) * STRIDE, (model.nFiles + i + 1) * STRIDE)); });
   const gap = (a: Float32Array, b: Float32Array) => Math.max(0, Math.abs(a[0] - b[0]) - (a[3] + b[3]) / 2)
@@ -176,7 +182,7 @@ export function colourSlots(model: Model, ground: Plate[], apart: (a: number, b:
   return out;
 }
 
-export const LAYERS = { tall: 124, bands: 26 };
+export const LAYERS = { tall: 100, bands: 26 };
 
 /**
  * Layers: a column for each subsystem and a shelf for each call level. Every file sits at the
@@ -233,7 +239,11 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
   for (let i = 0; i < out.boxes.length; i += STRIDE) out.boxes[i] -= shift;
   for (const a of out.anchors.values()) a[0] -= shift;
   out.min[0] -= shift; out.max[0] -= shift;
-  out.max[1] = LAYERS.tall + shelf * 2;
+  // As high as there is room for, with the names above.
+  const rise = Math.min(1.9, Math.max(0.7, ((x / shape.room) * 0.68) / LAYERS.tall));
+  for (let i = 1; i < model.nFiles * STRIDE; i += STRIDE) out.boxes[i] *= rise;
+  for (const a of out.anchors.values()) a[1] *= rise;
+  out.tall = LAYERS.tall * rise; out.max[1] = (LAYERS.tall + shelf * 2) * rise;
   return out;
 }
 

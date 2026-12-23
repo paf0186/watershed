@@ -5,7 +5,7 @@ import * as s from "../state.ts";
 import { Check, Choose, count, Icon, Swatch } from "./parts.tsx";
 
 const COLOURS: [s.Colour, string][] = [["subsystem", "Subsystem"], ["level", "Call level"], ["language", "Language"],
-  ["complexity", "Complexity"], ["changed", "When it last changed"], ["changes", "How often it changes"], ["people", "Who works on it"]];
+  ["complexity", "Complexity"], ["changed", "When its lines changed"], ["changes", "How often it changes"], ["people", "Who works on it"]];
 const HEIGHTS: [s.Height, string][] = [["level", "Call level"], ["lines", "Lines"], ["complexity", "Complexity"], ["changes", "How often it changes"]];
 const FLOWS: [s.FlowMode, string][] = [["groups", "Between subsystems"], ["all", "All of them"], ["none", "Only of what I pick"]];
 
@@ -55,10 +55,11 @@ function Slide({ label, low, high, value, onInput, note }: { label: string; low:
 }
 
 function Legend() {
-  const { items, ramp } = key.value, focus = s.focus.value;
+  const { items, ramp, title } = key.value, focus = s.focus.value;
   const loading = ["changed", "changes", "people"].includes(s.colour.value) && !s.historyReady.value;
   if (loading) return <p class="quiet">Loading the history…</p>;
   return <div class="legend">
+    {s.person.value !== null && <p class="legend-title">{title}</p>}
     {ramp && <div class="ramp"><span>{ramp.from}</span><span class="ramp-bar" style={{ background: `linear-gradient(90deg, ${ramp.colours.join(", ")})` }} /><span>{ramp.to}</span></div>}
     {s.person.value !== null && <button class="more" onClick={() => { s.person.value = null; }}>Show everyone again</button>}
     {items.some((item) => item.group !== undefined) ? <Groups /> : items.length > 0 && <ul>{items.map((item) => {

@@ -52,14 +52,19 @@ function Scene({ hidden }: { hidden: boolean }) {
       if (!width || !height) return;
       const ratio = Math.min(2, devicePixelRatio || 1), narrow = width < 700;
       const card = box.current!.querySelector<HTMLElement>(".controls:not(.shut)");
-      picture!.stage.setInsets({ left: narrow || !card ? 0 : card.offsetWidth + 24, right: 0, top: 8, bottom: 8 });
+      const foot = box.current!.querySelector<HTMLElement>(".timeline"), corner = box.current!.getBoundingClientRect();
+      picture!.stage.setInsets({ left: narrow || !card ? 0 : card.offsetWidth + 24, right: narrow ? 0 : 50, top: narrow ? 50 : 8, bottom: foot ? foot.offsetHeight + 24 : 8 });
+      picture!.labels.covers = [...box.current!.querySelectorAll(".controls, .camera, .timeline")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.left - corner.left, r.top - corner.top, r.right - corner.left, r.bottom - corner.top];
+      });
       picture!.stage.resize(width, height, ratio); picture!.labels.resize(width, height, ratio);
       picture!.refit();
       picture!.stage.redraw();
     };
     fit();
     const watch = new ResizeObserver(fit);
-    watch.observe(box.current!); addEventListener("resize", fit);
+    watch.observe(box.current!); watch.observe(box.current!.querySelector(".scene-foot")!); addEventListener("resize", fit);
     refit.value = fit;
     const stop = effect(() => { picture!.stage.hidden = !is3D(s.view.value); picture!.stage.redraw(); });
     return () => { watch.disconnect(); removeEventListener("resize", fit); stop(); picture?.dispose(); picture = null; };
@@ -97,7 +102,8 @@ function keys(e: KeyboardEvent): void {
     else if (s.reached.value) s.reached.value = null;
     else if (s.route.value) { s.startRoute(null); s.select(null); }
     else if (s.word.value) s.selectWord(null);
-    else s.select(null);
+    else if (s.place.value) s.select(null);
+    else s.person.value = null;
   });
   else if (e.key === "?") s.dialog.value = "help";
   else if (e.key === "]" && s.route.value) s.goStop(s.route.value.at + 1);
