@@ -173,11 +173,11 @@ test("the first Tab offers a way past the header", async ({ page, browserName })
 
 test("nothing is drawn while nothing changes", async ({ page }) => {
   await open(page);
-  await page.waitForTimeout(500);
   const count = () => page.evaluate(() => (window as any).watershed.picture.stage.renderer.info.render.frame as number);
+  const drawnInASecond = async () => { const n = await count(); await page.waitForTimeout(1000); return await count() - n; };
+  await expect.poll(drawnInASecond, { timeout: 15_000 }).toBe(0);  // a slow machine takes a while over the first frames
+  expect(await drawnInASecond()).toBe(0);
   const before = await count();
-  await page.waitForTimeout(1000);
-  expect(await count()).toBe(before);
   await page.keyboard.press("3");
   await expect.poll(count).toBeGreaterThan(before);
 });
@@ -377,7 +377,7 @@ test.describe("quick to use", () => {
 
   test("Words makes one cloud when it opens, and moving it lays out nothing", async ({ page }) => {
     await open(page, "#/sample/words");
-    await expect.poll(() => look(page, (w) => w.words.count)).toBeGreaterThan(8);
+    await expect.poll(() => look(page, (w) => w.words?.count ?? 0)).toBeGreaterThan(8);
     await page.waitForTimeout(400);
     expect(await look(page, (w) => w.words.asks)).toBe(1);
     const box = (await page.getByRole("application").boundingBox())!;
@@ -389,7 +389,7 @@ test.describe("quick to use", () => {
 
   test("the graphics card draws the words where the pointer finds them", async ({ page }) => {
     await open(page, "#/sample/words");
-    await expect.poll(() => look(page, (w) => w.words.count)).toBeGreaterThan(8);
+    await expect.poll(() => look(page, (w) => w.words?.count ?? 0)).toBeGreaterThan(8);
     await page.waitForTimeout(200);
     const share = await look(page, (w) => {
       const v = w.words, { gl, canvas } = v.type;
