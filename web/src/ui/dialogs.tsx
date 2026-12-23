@@ -98,6 +98,8 @@ function Help() {
       <div><dt>Matrix</dt><dd>Counts of calls between subsystems or directories.</dd></div>
       <div><dt>Table</dt><dd>The same facts as text, to sort, filter and read with a screen reader.</dd></div>
     </dl>
+    <h3>Up close</h3>
+    <p>Come near a file on the map and its functions appear on its roof, each as large as its share of the lines. A dot marks a way in: a function that something outside the code calls, such as a command, a request or the kernel.</p>
     <h3>Keys</h3>
     <dl class="defs keys">
       <div><dt><kbd>/</kbd></dt><dd>Find a file or function</dd></div>

@@ -27,7 +27,7 @@ export function Panel() {
 
 function ProjectPanel() {
   const m = s.model.value!, { project, tours } = m.core;
-  const code = useMemo(() => m.files.kind.reduce((sum, k, f) => sum + (k === 0 ? m.files.lines[f] : 0), 0), [m]);
+  const code = useMemo(() => m.files.kind.reduce((sum, k, f) => sum + (k === 0 ? m.files.code[f] : 0), 0), [m]);
   const ways = useMemo(() => waysIn(m), [m]);
   const most = useComputed(() => s.callsReady.value ? busiest(s.model.value!) : []);
   return <>

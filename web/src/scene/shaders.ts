@@ -173,7 +173,7 @@ in float aState;
 uniform mat4 viewMatrix, projectionMatrix;
 uniform sampler2D uLook;
 uniform vec2 uView;
-uniform float uTiles;
+uniform float uTiles, uRatio;
 ${BOX}
 out vec2 vLocal;
 out vec3 vWorld;
@@ -192,8 +192,8 @@ void main() {
   vec2 size = aRect.zw * roof;
   float least = min(size.x, size.y) * perUnit;
   vShow = uTiles * smoothstep(60.0, 120.0, min(roof.x, roof.y) * perUnit * 1.4) * smoothstep(2.5, 6.0, least);
-  if (aState > 0.5 && aState < 1.5 && least < 9.0) vState = 0.0;
-  if (aState > 0.5) vShow = max(vShow, uTiles);
+  if (vState > 0.5 && vState < 1.5 && least < 26.0 * uRatio) vState = 0.0;  // no room for its dot
+  if (aState > 1.5) vShow = max(vShow, uTiles);
   vSize = size;
   vLocal = (position.xz) * size;
   float lift = aState > 0.5 ? 0.09 : 0.05;
@@ -210,7 +210,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DShadow;
 uniform vec3 uPage, uInk, uWater;
-uniform float uDark;
+uniform float uDark, uRatio;
 ${LIGHT}
 ${TIDE}
 in vec2 vLocal;
@@ -229,7 +229,7 @@ void main() {
   else if (vState > 1.5) colour = mix(uWater, colour, 0.25);
   colour *= mix(0.62, 1.0, lit(vWorld));
   if (vState > 0.5 && vState < 1.5) {  // a way in: a dot
-    float dot_ = 1.0 - smoothstep(2.6, 3.8, length(vLocal / max(fwidth(vLocal), vec2(1e-6))));
+    float dot_ = 1.0 - smoothstep(2.6, 3.6, length(vLocal / max(fwidth(vLocal), vec2(1e-6))) / uRatio);
     colour = mix(colour, uInk, dot_);
   }
   colour = mix(uPage, colour, 0.16 + 0.84 * max(vLook.a, step(1.5, vState)));

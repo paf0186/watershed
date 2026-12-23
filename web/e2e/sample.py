@@ -25,7 +25,8 @@ int main(void)
 	return app_write(0);
 }
 """,
-    "core/io.h": "struct file { const struct store_ops *ops; };\nint io_write(struct file *f);\n",
+    "core/io.h": "struct file { const struct store_ops *ops; };\n"
+                 "int io_write(struct file *f);\n",
     "core/io.c": """#include "io.h"
 struct store_ops { int (*write)(struct file *f); };
 void io_log(const char *text) { }
@@ -71,8 +72,10 @@ static int net_write(struct file *f)
 }
 const struct store_ops net_ops = { .write = net_write };
 """,
-    "tools/cli.py": "def run(name):\n    return name\n\n\ndef main():\n    return run('x')\n\n\nmain()\n",
-    "tests/test_io.c": "int io_write(void *f);\nint test_write(void)\n{\n\treturn io_write(0);\n}\n",
+    "tools/cli.py": "def run(name):\n    return name\n\n\n"
+                    "def main():\n    return run('x')\n\n\nmain()\n",
+    "tests/test_io.c": "int io_write(void *f);\n"
+                       "int test_write(void)\n{\n\treturn io_write(0);\n}\n",
 }
 PROJECT = """
 name = "Sample"
@@ -82,7 +85,8 @@ order = {order}
 tests = ["tests/"]
 plumbing = ["io_log"]
 subsystem = [
-  {{ label = "App", paths = ["app/"] }}, {{ label = "Core", paths = ["core/"], about = "The middle" }},
+  {{ label = "App", paths = ["app/"] }},
+  {{ label = "Core", paths = ["core/"], about = "The middle" }},
   {{ label = "Store", paths = ["store/"] }}, {{ label = "Tools", paths = ["tools/"] }},
   {{ label = "Tests and docs", paths = ["tests/", "*.md"], neutral = true }},
 ]
@@ -100,8 +104,9 @@ say = "It takes a lock first."
 at = "disk_write"
 say = "The bytes land."
 """
-CHANGES = [("Ann", "2024-01-10", list(FILES)), ("Bo", "2024-06-01", ["store/disk.c", "store/net.c"]),
-           ("Ann", "2025-02-03", ["core/io.c", "core/lock.c"]), ("Bo", "2025-03-04", ["store/disk.c", "store/net.c"])]
+STORE = ["store/disk.c", "store/net.c"]
+CHANGES = [("Ann", "2024-01-10", list(FILES)), ("Bo", "2024-06-01", STORE),
+           ("Ann", "2025-02-03", ["core/io.c", "core/lock.c"]), ("Bo", "2025-03-04", STORE)]
 
 
 def main() -> None:
@@ -112,7 +117,8 @@ def main() -> None:
         repo.mkdir()
 
         def git(*args: str, **env: str) -> None:
-            subprocess.run(["git", "-C", str(repo), *args], check=True, env={**os.environ, **env})
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           env={**os.environ, **env})
         git("init", "-q", "-b", "main")
         for turn, (who, day, paths) in enumerate(CHANGES):
             for path in paths:
@@ -122,9 +128,9 @@ def main() -> None:
                 file.write_text(FILES[path] + f"{mark} {turn}\n" * turn * 5)
             git("add", ".")
             git("-c", "commit.gpgsign=false", "commit", "-q", "-m", f"change {turn}",
-                GIT_AUTHOR_NAME=who, GIT_AUTHOR_EMAIL=f"{who}@example.org", GIT_COMMITTER_NAME=who,
-                GIT_COMMITTER_EMAIL=f"{who}@example.org", GIT_AUTHOR_DATE=f"{day}T12:00:00Z",
-                GIT_COMMITTER_DATE=f"{day}T12:00:00Z")
+                GIT_AUTHOR_NAME=who, GIT_AUTHOR_EMAIL=f"{who}@example.org",
+                GIT_COMMITTER_NAME=who, GIT_COMMITTER_EMAIL=f"{who}@example.org",
+                GIT_AUTHOR_DATE=f"{day}T12:00:00Z", GIT_COMMITTER_DATE=f"{day}T12:00:00Z")
         for order, name in enumerate(("sample", "second")):
             (projects / f"{name}.toml").write_text(PROJECT.format(path=repo, order=order))
         config.PROJECTS, history.CACHE = projects, root / "cache" / "src"
