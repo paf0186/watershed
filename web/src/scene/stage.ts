@@ -30,7 +30,7 @@ export type Overlay = (stage: Stage, now: number) => boolean;
 interface Tween { from: number; ms: number; step: (t: number) => void; done?: () => void }
 
 export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const WIDE = 512, SEGMENTS = 40, SHADOW = 2048;
+const WIDE = 512, SEGMENTS = 64, SHADOW = 2048;
 
 /** The picture: blocks, tiles, calls, light, camera. It knows nothing of source code. */
 export class Stage {

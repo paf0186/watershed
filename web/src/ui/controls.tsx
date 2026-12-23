@@ -2,7 +2,7 @@ import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useState } from "preact/hooks";
 import { is3D, key } from "../scene/picture.ts";
 import * as s from "../state.ts";
-import { Check, Choose, count, Icon } from "./parts.tsx";
+import { Check, Choose, count, Icon, Swatch } from "./parts.tsx";
 
 const COLOURS: [s.Colour, string][] = [["subsystem", "Subsystem"], ["level", "Call level"], ["language", "Language"],
   ["complexity", "Complexity"], ["changed", "When it last changed"], ["changes", "How often it changes"], ["people", "Who works on it"]];
@@ -13,10 +13,6 @@ const FLOWS: [s.FlowMode, string][] = [["groups", "Between subsystems"], ["all",
 export function Controls({ onResize }: { onResize: () => void }) {
   const [open, setOpen] = useState(innerWidth > 760);
   const m = s.model.value, view = s.view.value;
-  const hidden = useComputed(() => {
-    const kinds = s.model.value?.files.kind ?? [];
-    return { tests: kinds.filter((k) => k === 1).length, other: kinds.filter((k) => k > 1).length };
-  });
   const there = !!m && is3D(view);
   useLayoutEffect(onResize, [there, open]);
   if (!there) return null;
@@ -31,12 +27,17 @@ export function Controls({ onResize }: { onResize: () => void }) {
       <Choose label="Calls to draw" value={s.flows.value} options={FLOWS} onPick={(v) => { s.flows.value = v; }} />
       {view === "map" && <Slide label="Relief" low="flat" high="full" value={s.relief.value} onInput={(v) => { s.relief.value = v; }} />}
       {view !== "clusters" && <Slide label="Cover the lower levels" low="none" high="all" value={s.tide.value} onInput={(v) => { s.tide.value = v; }} note={covered()} />}
-      <div class="checks">
-        <Check label="Tests" note={count(hidden.value.tests)} checked={s.showTests.value} onChange={(v) => { s.showTests.value = v; }} />
-        <Check label="Docs, build files and data" note={count(hidden.value.other)} checked={s.showOther.value} onChange={(v) => { s.showOther.value = v; }} />
-      </div>
+      <Filters />
     </>}
   </aside>;
+}
+
+export function Filters() {
+  const kinds = s.model.value!.files.kind;
+  return <div class="checks">
+    <Check label="Tests" note={count(kinds.filter((k) => k === 1).length)} checked={s.showTests.value} onChange={(v) => { s.showTests.value = v; }} />
+    <Check label="Docs, build files and data" note={count(kinds.filter((k) => k > 1).length)} checked={s.showOther.value} onChange={(v) => { s.showOther.value = v; }} />
+  </div>;
 }
 
 function covered(): string {
@@ -54,37 +55,42 @@ function Slide({ label, low, high, value, onInput, note }: { label: string; low:
 }
 
 function Legend() {
-  const { items, ramp } = key.value, m = s.model.value!, focus = s.focus.value;
+  const { items, ramp } = key.value, focus = s.focus.value;
   const loading = ["changed", "changes", "people"].includes(s.colour.value) && !s.historyReady.value;
-  const lines = useComputed(() => {
+  if (loading) return <p class="quiet">Loading the history…</p>;
+  return <div class="legend">
+    {ramp && <div class="ramp"><span>{ramp.from}</span><span class="ramp-bar" style={{ background: `linear-gradient(90deg, ${ramp.colours.join(", ")})` }} /><span>{ramp.to}</span></div>}
+    {s.person.value !== null && <button class="more" onClick={() => { s.person.value = null; }}>Show everyone again</button>}
+    {items.some((item) => item.group !== undefined) ? <Groups /> : items.length > 0 && <ul>{items.map((item) => {
+      if (item.person !== undefined) return <li key={item.label}><button class="key" onClick={() => { s.person.value = item.person!; }}>
+        <span class="swatch" style={{ background: item.colour }} /><span>{item.label}</span></button></li>;
+      return <li key={item.label} class="key"><span class="swatch" style={{ background: item.colour }} /><span>{item.label}</span></li>;
+    })}</ul>}
+    {focus.size > 0 && !items.some((item) => item.group !== undefined) && <ShowAll />}
+  </div>;
+}
+
+const ShowAll = () => <button class="more" onClick={() => { s.focus.value = new Set(); }}>Show all subsystems</button>;
+
+/** The subsystems with their colours. A click leaves only that one. */
+export function Groups() {
+  const m = s.model.value!, focus = s.focus.value;
+  const files = useComputed(() => {
     const model = s.model.value!, sums = new Map<number, number>();
     s.shown.value.forEach((on, f) => { if (on) sums.set(model.groupOf(f), (sums.get(model.groupOf(f)) ?? 0) + 1); });
     return sums;
   });
-  if (loading) return <p class="quiet">Loading the history…</p>;
   const toggle = (g: number, more: boolean) => {
     const next = new Set(more ? focus : []);
     if (focus.has(g)) next.delete(g); else next.add(g);
     if (!more && focus.size === 1 && focus.has(g)) next.clear();
     s.focus.value = next;
   };
-  return <div class="legend">
-    {ramp && <div class="ramp"><span>{ramp.from}</span><span class="ramp-bar" style={{ background: `linear-gradient(90deg, ${ramp.colours.join(", ")})` }} /><span>{ramp.to}</span></div>}
-    {s.person.value !== null && <button class="more" onClick={() => { s.person.value = null; }}>Show everyone again</button>}
-    {items.length > 0 && <ul>{items.map((item) => {
-      if (item.group !== undefined) {
-        const g = item.group, n = lines.value.get(g) ?? 0;
-        if (!n) return null;
-        return <li key={g}><button class="key" aria-pressed={focus.has(g)} title={`${m.core.subsystems[g].about || item.label}. Click to show only this; shift-click to add.`}
-          onClick={(e) => toggle(g, e.shiftKey || e.metaKey)}>
-          <span class="swatch" style={{ background: item.colour }} /><span>{item.label}</span><span class="note">{count(n)}</span></button></li>;
-      }
-      if (item.person !== undefined) return <li key={item.label}><button class="key" onClick={() => { s.person.value = item.person!; }}>
-        <span class="swatch" style={{ background: item.colour }} /><span>{item.label}</span></button></li>;
-      return <li key={item.label} class="key"><span class="swatch" style={{ background: item.colour }} /><span>{item.label}</span></li>;
-    })}</ul>}
-    {focus.size > 0 && <button class="more" onClick={() => { s.focus.value = new Set(); }}>Show all subsystems</button>}
-  </div>;
+  return <div class="legend"><ul>{m.core.subsystems.map((sub, g) => {
+    const n = files.value.get(g) ?? 0;
+    return n > 0 && <li key={g}><button class="key" aria-pressed={focus.has(g)} title={`${sub.about || sub.label}. Click to show only this; shift-click to add.`}
+      onClick={(e) => toggle(g, e.shiftKey || e.metaKey)}><Swatch group={g} /><span>{sub.label}</span><span class="note">{count(n)}</span></button></li>;
+  })}</ul>{focus.size > 0 && <ShowAll />}</div>;
 }
 
 /** Buttons for the camera, for those who do not drag. */

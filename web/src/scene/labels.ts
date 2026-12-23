@@ -6,19 +6,31 @@ import { STRIDE } from "./layouts.ts";
 interface Label {
   id: string;
   text: string;
-  /** Second line, smaller. */
-  note?: string;
+  /** The text on several lines. */
+  lines?: string[];
   x: number; y: number;
   size: number;
   weight: number;
   style: "place" | "roof" | "name" | "stop" | "axis";
   /** Shown whatever is in the way. */
   must?: boolean;
+  /** Moves up to where there is room. */
+  lift?: boolean;
   colour?: string;
 }
 
 const FONT = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
 const MONO = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
+
+/** Words on lines of about `most` letters. */
+export function wrap(text: string, most: number): string[] {
+  const out: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = out[out.length - 1];
+    if (last !== undefined && (last.length + word.length < most || last.length < 4)) out[out.length - 1] = `${last} ${word}`; else out.push(word);
+  }
+  return out;
+}
 
 /** Names over the picture. Each is upright and full size, or not there at all. */
 export class Labels {
@@ -52,7 +64,7 @@ export class Labels {
 
   /** Draw what fits. Says whether names are still fading. */
   draw(now: number): boolean {
-    const { pen, picture } = this, { width, height } = picture.stage.size;
+    const { pen, picture } = this, { width, height } = picture.stage.size, { left } = picture.stage.edges;
     pen.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     pen.clearRect(0, 0, width, height);
     if (!picture.model || !picture.layout) return false;
@@ -65,11 +77,22 @@ export class Labels {
       tier.sort((a, b) => +(this.alpha.has(b.id)) - +(this.alpha.has(a.id)));
       for (const label of tier) {
         const font = `${label.weight} ${label.size * this.scale}px ${label.style === "roof" || label.style === "name" ? MONO : FONT}`;
-        const w = this.width(label.text, font), h = label.size * this.scale * (label.note ? 2.3 : 1.25);
-        const pad = label.style === "roof" ? 2 : 6;
-        const box = [label.x - w / 2 - pad, label.y - h / 2 - pad / 2, label.x + w / 2 + pad, label.y + h / 2 + pad / 2];
+        const lines = label.lines ?? [label.text], w = Math.max(...lines.map((text) => this.width(text, font)));
+        const h = label.size * this.scale * (1.25 + (lines.length - 1) * 1.15), pad = label.style === "roof" ? 2 : 6;
+        if (label.style === "place" || label.style === "axis") {
+          // A name whose place is in view stays whole, clear of the card at the left.
+          const low = left + w / 2 + 8, high = width - w / 2 - 8;
+          if (label.x > left - 30 && label.x < width + 30 && low < high) label.x = Math.min(high, Math.max(low, label.x));
+        }
+        const at = (up: number) => [label.x - w / 2 - pad, label.y - up - h / 2 - pad / 2, label.x + w / 2 + pad, label.y - up + h / 2 + pad / 2];
+        const free = (box: number[]) => !taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1]);
+        let box = at(0);
         if (box[2] < 0 || box[0] > width || box[3] < 0 || box[1] > height) continue;
-        if (!label.must && taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) continue;
+        if (label.lift) for (let up = 0; up < 5 && !free(box); up++) {
+          box = at((up + 1) * h * 0.55);
+          if (free(box)) label.y -= (up + 1) * h * 0.55;
+        }
+        if (!label.must && !free(box)) continue;
         taken.push(box); seen.add(label.id);
         const alpha = s.still.value ? 1 : Math.min(1, (this.alpha.get(label.id) ?? 0) + step);
         if (alpha < 1) fading = true;
@@ -96,10 +119,9 @@ export class Labels {
       pen.lineWidth = 3; pen.strokeStyle = this.picture.palette.dark ? "rgb(0 0 0 / .55)" : "rgb(255 255 255 / .7)";
       pen.strokeText(label.text, x, y); pen.fillStyle = css(p.ink); pen.fillText(label.text, x, y);
     } else {
-      const lines = label.note ? [label.text, label.note] : [label.text];
+      const lines = label.lines ?? [label.text];
       lines.forEach((text, i) => {
-        const at = y + (i - (lines.length - 1) / 2) * label.size * this.scale * 1.2;
-        if (i) pen.font = `450 ${14 * this.scale}px ${FONT}`;
+        const at = y + (i - (lines.length - 1) / 2) * label.size * this.scale * 1.15;
         pen.lineWidth = 5; pen.strokeStyle = css(p.page); pen.globalAlpha = alpha * 0.92;
         pen.strokeText(text, x, at);
         pen.globalAlpha = alpha; pen.fillStyle = label.colour ?? css(p.ink); pen.fillText(text, x, at);
@@ -142,19 +164,21 @@ export class Labels {
       const p = stage.project(at[0], at[1], at[2]), sub = model.core.subsystems[g];
       if (p.z > 1 || (focus.size && !focus.has(g))) continue;
       const size = scene === "map" ? 19 : 16;
-      places.push({ id: `g${g}`, text: sub.label, x: p.x, y: p.y - (scene === "map" ? 0 : 6), size, weight: 700, style: "place" });
+      const lines = wrap(sub.label, scene === "map" ? 16 : 12);
+      places.push({ id: `g${g}`, text: sub.label, lines, x: p.x, y: p.y - (scene === "layers" ? (lines.length - 1) * size * this.scale * 0.6 : 0),
+        size, weight: 700, style: "place", lift: scene === "layers" });
     }
     if (scene === "layers") {
       const x = layout.min[0] - 2;
       for (const [text, y] of [["Calls the others", layout.max[1] - 6], ["Called by the others", 3]] as const) {
         const p = stage.project(x, y, 0);
-        if (p.z < 1) places.push({ id: text, text, x: p.x - 40, y: p.y, size: 15, weight: 500, style: "axis" });
+        if (p.z < 1) places.push({ id: text, text, lines: wrap(text, 9), x: p.x - 44, y: p.y, size: 14, weight: 500, style: "axis" });
       }
     }
 
     // The busiest files at the other end of a call.
     [...picture.linked].sort((x, y) => y[1] - x[1]).slice(0, 14).forEach(([f]) => {
-      if (!b[f * STRIDE + 3]) return;
+      if (!b[f * STRIDE + 3] || f === place?.file) return;
       const p = top(f);
       if (p.z < 1) linked.push({ id: `n${f}`, text: model.names[f], x: p.x, y: p.y - 14, size: 14, weight: 500, style: "place" });
     });
@@ -199,7 +223,7 @@ export class Labels {
       const wide = Math.abs(l.x - r.x), tall = Math.abs(n.y - v.y);
       if (wide < 34 || tall < 15) continue;
       const big = wide > 190 && tall > 90 && picture.scene === "map";
-      if (this.width(model.names[f], font) + 8 < wide && clear(b[i], y, b[i + 2], f))
+      if (f !== place?.file && this.width(model.names[f], font) + 8 < wide && clear(b[i], y, b[i + 2], f))
         roofs.push({ id: `f${f}`, text: model.names[f], x: mid.x, y: big ? n.y + 12 : mid.y, size: big ? 16 : 14, weight: big ? 650 : 500, style: "roof" });
       if (big && roofs.length < 400) for (let g = model.firstFunc[f]; g < model.firstFunc[f + 1]; g++) {
         const t = picture.tiles[g];

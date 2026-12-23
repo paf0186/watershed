@@ -305,6 +305,13 @@ button.call:hover { background: var(--surface-3); }
 .table td { padding: 0.35rem 0.7rem; white-space: nowrap; }
 .table .num { font-variant-numeric: tabular-nums; }
 
+.words canvas { cursor: grab; }
+.words canvas:active { cursor: grabbing; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chip { display: inline-flex; gap: 0.45rem; align-items: baseline; padding: 0.15rem 0.65rem; border: 1px solid var(--border-strong); border-radius: 99px; font-size: var(--sm); }
+.chip:hover { background: var(--surface-3); }
+.chip .note { font-size: var(--xs); }
+
 /* -- narrower windows -- */
 @media (max-width: 1380px) {
   .find span, .find kbd { display: none; }

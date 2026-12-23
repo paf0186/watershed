@@ -46,6 +46,12 @@ export function groupColour(slot: number, height: number, dark: boolean): RGB {
   return oklch(lo + (hi - lo) * height + lift * 0.8, strength * 0.82, hue);
 }
 
+/** The same hue for letters, dark or light enough to read on the page. */
+export function textColour(slot: number, dark: boolean, strong = false): RGB {
+  const [hue, strength, lift] = slot < 0 ? [255, 0.012, 0] : HUES[slot % HUES.length];
+  return dark ? oklch((strong ? 0.88 : 0.8) + lift * 0.35, strength * 0.85, hue) : oklch((strong ? 0.34 : 0.43) + lift * 0.35, strength, hue);
+}
+
 /** One hue, light to dark or the other way: the most is what stands out from the page. */
 export function ramp(t: number, dark: boolean): RGB {
   return dark ? oklch(0.36 + 0.5 * t, 0.03 + 0.1 * t, 75 + 20 * t)

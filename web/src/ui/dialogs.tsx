@@ -92,6 +92,7 @@ function Help() {
       <div><dt>Map</dt><dd>Where things are and how big they are. The best place to start.</dd></div>
       <div><dt>Layers</dt><dd>How control falls through the subsystems, and where it climbs back up.</dd></div>
       <div><dt>Clusters</dt><dd>Which files belong together, by calls or by history, whatever their directory.</dd></div>
+      <div><dt>Words</dt><dd>A cloud of names for each subsystem. Come nearer and smaller words appear.</dd></div>
       <div><dt>Trace</dt><dd>One function after another, each call in the order it is written.</dd></div>
       <div><dt>Matrix</dt><dd>Counts of calls between subsystems or directories.</dd></div>
       <div><dt>Table</dt><dd>The same facts as text, to sort, filter and read with a screen reader.</dd></div>
@@ -99,7 +100,7 @@ function Help() {
     <h3>Keys</h3>
     <dl class="defs keys">
       <div><dt><kbd>/</kbd></dt><dd>Find a file or function</dd></div>
-      <div><dt><kbd>1</kbd> to <kbd>6</kbd></dt><dd>Change the view</dd></div>
+      <div><dt><kbd>1</kbd> to <kbd>7</kbd></dt><dd>Change the view</dd></div>
       <div><dt>Drag</dt><dd>Move the picture. With the right button, or <kbd>ctrl</kbd>, turn it</dd></div>
       <div><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Turn. <kbd>+</kbd> <kbd>−</kbd> come nearer or go further, arrows move, <kbd>H</kbd> shows everything</dd></div>
       <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Stop before and stop after, on a tour or trace</dd></div>

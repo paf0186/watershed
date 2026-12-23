@@ -4,11 +4,12 @@ import { render } from "preact";
 import { follow, read } from "./address.ts";
 import * as s from "./state.ts";
 import "./styles.css";
+import { theWords } from "./views/words.tsx";
 import { App, thePicture } from "./ui/app.tsx";
 
 render(<App />, document.getElementById("app")!);
 // For the tests, and for anyone curious in the console.
-Object.assign(window, { watershed: { state: s, get picture() { return thePicture(); } } });
+Object.assign(window, { watershed: { state: s, get picture() { return thePicture(); }, get words() { return theWords; } } });
 
 try {
   await s.loadIndex();

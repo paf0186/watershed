@@ -5,7 +5,9 @@ import type { Caller, Model, Site } from "../data/model.ts";
 import { monthName, peopleOf } from "../data/past.ts";
 import { path } from "../data/routes.ts";
 import { fileLinks } from "../scene/picture.ts";
+import { company, using } from "../data/words.ts";
 import * as s from "../state.ts";
+import { colourOf } from "./groups.ts";
 import { Bar, Check, count, FileRow, FuncRow, Icon, many, Section, Short, Swatch, Tags } from "./parts.tsx";
 import { Source } from "./source.tsx";
 
@@ -17,7 +19,7 @@ export function Panel() {
     {s.route.value && <RouteCard />}
     {s.pathFrom.value !== null && <PathCard />}
     {place ? (place.func !== null ? <FuncPanel key={`f${place.func}`} f={place.func} /> : <FilePanel key={`p${place.file}`} f={place.file} />)
-      : !s.route.value && <ProjectPanel />}
+      : s.word.value && s.view.value === "words" ? <WordPanel key={s.word.value} word={s.word.value} /> : !s.route.value && <ProjectPanel />}
   </aside>;
 }
 
@@ -50,9 +52,34 @@ function ProjectPanel() {
 function Reading() {
   const view = s.view.value;
   if (view === "clusters") return <p class="reading">Each block is a file, larger for more lines. The nearer two files are, the more they {s.clusterBy.value === "calls" ? "call each other" : "change in the same commits"}. Colour still shows the subsystem, so a block of another colour in a cluster is worth a look. Drag to turn.</p>;
+  if (view === "words") return s.cloudOf.value === "words"
+    ? <p class="reading">Each cloud is a subsystem, made of the words that its function names use more than the rest of the code does. So it says what that part is about. Words higher up come from code that mostly calls others. Click a word for its functions, and scroll to come nearer: more words appear.</p>
+    : <p class="reading">Each cloud is a subsystem and each word is {s.cloudOf.value === "files" ? "a file" : "a function"}. What mostly calls others is near the top of its cloud, and what is mostly called is near the bottom. Click one to see <span class="down">what it calls</span> and what calls it, and scroll to come nearer: more words appear.</p>;
   if (view === "layers") return <p class="reading">Each column is a subsystem. A file stands high when it mostly calls others, and low when others mostly call it. So calls fall, and <span class="up">a dotted line that climbs</span> is a lower layer calling back up.</p>;
   if (view === "map") return <p class="reading">Each block is a file. Its area is its lines, and its height is its call level: tall files mostly call others, low files are mostly called. So <span class="down">calls run downhill</span>, and <span class="up">a dotted line that climbs</span> is a lower layer calling back up.</p>;
   return null;
+}
+
+// -- a word ------------------------------------------------------------------
+
+function WordPanel({ word }: { word: string }) {
+  const m = s.model.value!, shown = s.shown.value, ready = s.callsReady.value;
+  const funcs = useMemo(() => using(m, word, shown), [word, shown, ready]), near = useMemo(() => company(m, word, shown), [word, shown]);
+  const by = useMemo(() => {
+    const sums = new Map<number, number>();
+    for (const f of funcs) sums.set(m.groupOf(m.fileOf(f)), (sums.get(m.groupOf(m.fileOf(f))) ?? 0) + 1);
+    return [...sums].sort((a, b) => b[1] - a[1]);
+  }, [funcs]);
+  return <>
+    <p class="crumb">A word in function names<button class="icon-button small" aria-label="Close" title="Close (Esc)" onClick={() => s.selectWord(null)}><Icon name="close" size={18} /></button></p>
+    <h2 class="name">{word}</h2>
+    <p>In the names of {many(funcs.length, "function")}, in {many(new Set(funcs.map((f) => m.fileOf(f))).size, "file")}.</p>
+    <Section title="Where" note={many(by.length, "subsystem")}>
+      <ul class="list">{by.map(([g, n]) => <li key={g} class="row person"><Swatch group={g} /><span class="row-main">{m.core.subsystems[g].label}<Bar share={n / funcs.length} colour={colourOf(g)} /></span><span class="row-note">{count(n)}</span></li>)}</ul></Section>
+    {near.length > 0 && <Section title="Goes with"><p class="chips">{near.map((w) => <button key={w.text} class="chip" onClick={() => s.selectWord(w.text)}>{w.text}<span class="note">{w.n}</span></button>)}</p></Section>}
+    <Section title="Functions" note={ready ? "most called first" : count(funcs.length)}>
+      <Short items={funcs} first={14} noun="functions" each={(f) => <FuncRow key={f} f={f} />} /></Section>
+  </>;
 }
 
 function waysIn(m: Model): [string, number[]][] {

@@ -18,7 +18,7 @@ export const key = signal<{ title: string; items: Key[]; ramp?: { from: string; 
 export const drawn = signal({ out: 0, in: 0, climb: 0 });
 
 const HOME = {
-  map: { yaw: -0.32, pitch: 0.88 }, layers: { yaw: -0.1, pitch: 0.16 }, clusters: { yaw: -0.5, pitch: 0.4, margin: 0.8 },
+  map: { yaw: -0.32, pitch: 0.88 }, layers: { yaw: -0.1, pitch: 0.16 }, clusters: { yaw: -0.5, pitch: 0.4, margin: 0.72 },
 };
 export type Scene3D = keyof typeof HOME;
 export const is3D = (view: s.View): view is Scene3D => view in HOME;
@@ -275,7 +275,7 @@ export class Picture {
         for (let k = 1; k < hops.length; k++) {
           const a = model.fileOf(hops[k - 1]), b = model.fileOf(hops[k]);
           if (a !== b) out.push(flow(spot(a, hops[k - 1]), spot(b, hops[k]), { width: i + 1 === route.at ? 9 : 5,
-            alpha: stop.jump ? 0.45 : i + 1 <= route.at || route.kind !== "tour" ? 0.95 : 0.35, delay: i * 0.18 }));
+            alpha: stop.jump ? 0.45 : i + 1 <= route.at || route.kind !== "tour" ? 0.95 : 0.35, delay: route.at === 0 ? i * 0.12 : 0 }));
         }
       });
     } else if (reach) {
@@ -319,7 +319,7 @@ export class Picture {
     }
     drawn.value = count;
     this.stage.setFlows(out);
-    if (out.length) this.stage.pour(reach ? 0.8 + reach.steps * 0.45 : 0.9);
+    if (out.length) this.stage.pour(0.9 + Math.max(...out.map((f) => f.delay)));
   }
 
   private doTide(): void {

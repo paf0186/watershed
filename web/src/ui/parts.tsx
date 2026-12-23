@@ -62,8 +62,8 @@ export function Section({ title, note, open = true, children }: { title: string;
 export function Tags({ site, plain }: { /** The condition itself is shown next to it. */ plain?: boolean; site: Pick<Site, "kind" | "flags"> & { targets?: number[]; table?: string } }) {
   const { kind, flags } = site, tags: [string, string, string][] = [];
   if (kind === Kind.Message) tags.push(["rpc", s.model.value!.core.project.message || "message", "Sent to another machine"]);
-  if (kind === Kind.Indirect) tags.push(["table", site.targets && site.targets.length !== 1 ? `table, ${site.targets.length}` : "table",
-    `Through a table of functions${site.table ? ` (${site.table})` : ""}: which one runs is decided at run time`]);
+  if (kind === Kind.Indirect) tags.push(["table", site.targets && site.targets.length > 1 ? `one of ${site.targets.length}` : "by pointer",
+    `Through a function pointer${site.table ? ` in ${site.table}` : ""}, so which function runs is decided at run time`]);
   if (kind === Kind.Inferred) tags.push(["guess", "likely", "Matched by name. The code does not say for certain"]);
   if (kind === Kind.Reference) tags.push(["ref", "passed on", "Handed to something else to call later"]);
   if (flags & LOOP && !plain) tags.push(["loop", "loop", "Inside a loop"]);

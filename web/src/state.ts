@@ -1,9 +1,10 @@
 import { batch, computed, effect, signal } from "@preact/signals";
 import { Model } from "./data/model.ts";
 import { reach, type Reach } from "./data/routes.ts";
+import { CLOUDS, SIZES, type CloudBy, type CloudOf } from "./data/words.ts";
 import type { Calls, Core, History, IndexFile } from "./data/types.ts";
 
-export const VIEWS = ["map", "layers", "clusters", "trace", "matrix", "table"] as const;
+export const VIEWS = ["map", "layers", "clusters", "words", "trace", "matrix", "table"] as const;
 export type View = (typeof VIEWS)[number];
 export const COLOURS = ["subsystem", "level", "language", "complexity", "changed", "changes", "people"] as const;
 export type Colour = (typeof COLOURS)[number];
@@ -43,6 +44,11 @@ export const showOther = signal(false);
 export const focus = signal<ReadonlySet<number>>(new Set());
 export const flows = signal<FlowMode>("groups");
 export const clusterBy = signal<"calls" | "changes">("calls");
+/** The Words view: what its words are, what makes one big, and the word that is picked. */
+export const cloudOf = signal<CloudOf>("words");
+export const cloudBy = signal<CloudBy>("callers");
+export const word = signal<string | null>(null);
+export { CLOUDS, SIZES };
 export const tide = signal(0);
 export const route = signal<Route | null>(null);
 export const reached = signal<{ from: number; up: boolean; steps: number } | null>(null);
@@ -97,11 +103,15 @@ export const shown = computed<Uint8Array>(() => {
 
 export function select(next: Place | null): void {
   batch(() => {
-    place.value = next;
+    place.value = next; word.value = null;
     if (next?.func !== null && next && view.value === "trace") openTrace(next.func);
   });
 }
 export const selectFunc = (f: number) => select({ file: model.value!.fileOf(f), func: f });
+
+export function selectWord(next: string | null): void {
+  batch(() => { place.value = null; route.value = null; reached.value = null; word.value = next; });
+}
 
 export function openTrace(f: number): void {
   if (!chain.value.includes(f)) chain.value = [f];
@@ -140,7 +150,7 @@ export async function openProject(id: string, then?: () => void): Promise<void> 
     const next = new Model(core);
     batch(() => {
       callsReady.value = historyReady.value = false;
-      place.value = hover.value = route.value = reached.value = person.value = period.value = pathFrom.value = null;
+      place.value = hover.value = route.value = reached.value = person.value = period.value = pathFrom.value = word.value = null;
       chain.value = []; focus.value = new Set(); tide.value = 0; failure.value = "";
       projectId.value = id; model.value = next;
       then?.();

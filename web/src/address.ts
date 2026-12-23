@@ -14,6 +14,10 @@ export function write(): string {
   if (s.showOther.value) q.set("other", "1");
   if (s.flows.value !== "groups") q.set("calls", s.flows.value);
   if (s.view.value === "clusters" && s.clusterBy.value !== "calls") q.set("near", s.clusterBy.value);
+  if (s.view.value === "words") {
+    if (s.cloudOf.value !== "words") { q.set("words", s.cloudOf.value); if (s.cloudBy.value !== "callers") q.set("size", s.cloudBy.value); }
+    if (s.word.value) q.set("word", s.word.value);
+  }
   if (s.tide.value) q.set("cover", String(s.tide.value));
   if (s.focus.value.size) q.set("only", [...s.focus.value].map((g) => m.core.subsystems[g].id).join("."));
   if (r?.kind === "tour") q.set("tour", `${tourId(r.title)}.${r.at + 1}`);
@@ -45,6 +49,9 @@ export async function read(hash: string): Promise<void> {
     s.showTests.value = q.has("tests"); s.showOther.value = q.has("other");
     s.flows.value = one(q.get("calls"), s.FLOWS, "groups");
     s.clusterBy.value = q.get("near") === "changes" ? "changes" : "calls";
+    s.cloudOf.value = one(q.get("words"), s.CLOUDS, "words");
+    s.cloudBy.value = one(q.get("size"), s.SIZES, "callers");
+    s.word.value = q.get("word");
     const only = (q.get("only") ?? "").split(".");
     s.focus.value = new Set(m.core.subsystems.flatMap((g, i) => (only.includes(g.id) ? [i] : [])));
     const [tour, step] = (q.get("tour") ?? "").split(".");
@@ -95,7 +102,7 @@ export function tourRoute(t: { title: string; about: string; steps: { f: number;
 /** Keep the address up to date. A new view or selection is a new step for the back button. */
 export function follow(): void {
   let before = "";
-  const major = (hash: string) => /^#\/[^?]*/.exec(hash)?.[0] + (/[?&]at=([^&]*)/.exec(hash)?.[1] ?? "");
+  const major = (hash: string) => /^#\/[^?]*/.exec(hash)?.[0] + (/[?&](?:at|word)=([^&]*)/.exec(hash)?.[1] ?? "");
   effect(() => {
     const hash = write();
     if (!hash || hash === before) return;

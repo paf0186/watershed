@@ -176,7 +176,7 @@ export function colourSlots(model: Model, ground: Plate[], apart: (a: number, b:
   return out;
 }
 
-export const LAYERS = { tall: 84, bands: 26 };
+export const LAYERS = { tall: 124, bands: 26 };
 
 /**
  * Layers: a column for each subsystem and a shelf for each call level. Every file sits at the
@@ -212,7 +212,7 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
         // The biggest file goes in the middle of its row.
         for (const f of row.filter((_, i) => i % 2).reverse().concat(row.filter((_, i) => i % 2 === 0))) {
           const s = side(f);
-          put(out, f, at + s / 2, band * shelf, -z - thick / 2, s, Math.min(shelf * 0.62, 0.5 + s * 0.3), s);
+          put(out, f, at + s / 2, band * shelf, -z - thick / 2, s, Math.min(shelf * 0.5, 0.6 + s * 0.4), s);
           at += s + gap;
         }
         z += thick + 0.5; row = []; used = 0;

@@ -5,6 +5,7 @@ import * as s from "../state.ts";
 import { Matrix } from "../views/matrix.tsx";
 import { Table } from "../views/table.tsx";
 import { Trace } from "../views/trace.tsx";
+import { Words } from "../views/words.tsx";
 import { CameraButtons, Controls } from "./controls.tsx";
 import { Dialogs } from "./dialogs.tsx";
 import { Header } from "./header.tsx";
@@ -26,7 +27,7 @@ export function App() {
     <div class="body">
       <main id="main" tabIndex={-1}>
         <Scene hidden={!is3D(view)} />
-        {m && view === "trace" && <Trace />}{m && view === "matrix" && <Matrix />}{m && view === "table" && <Table />}
+        {m && view === "words" && <Words key={m.core.project.id} />}{m && view === "trace" && <Trace />}{m && view === "matrix" && <Matrix />}{m && view === "table" && <Table />}
         {s.failure.value && <p class="failure" role="alert">{s.failure.value} <button class="button" onClick={() => location.reload()}>Try again</button></p>}
         {!m && !s.failure.value && <p class="loading" role="status">Loading…</p>}
       </main>
@@ -95,10 +96,11 @@ function keys(e: KeyboardEvent): void {
     if (s.pathFrom.value !== null) s.pathFrom.value = null;
     else if (s.reached.value) s.reached.value = null;
     else if (s.route.value) { s.startRoute(null); s.select(null); }
+    else if (s.word.value) s.selectWord(null);
     else s.select(null);
   });
   else if (e.key === "?") s.dialog.value = "help";
   else if (e.key === "]" && s.route.value) s.goStop(s.route.value.at + 1);
   else if (e.key === "[" && s.route.value) s.goStop(s.route.value.at - 1);
-  else if (/^[1-6]$/.test(e.key)) s.view.value = s.VIEWS[+e.key - 1];
+  else if (/^[1-7]$/.test(e.key)) s.view.value = s.VIEWS[+e.key - 1];
 }

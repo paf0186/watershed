@@ -6,6 +6,7 @@ const NAMES: Record<s.View, [string, string]> = {
   map: ["Map", "Every file as a block: area for lines, height for call level"],
   layers: ["Layers", "A column for each subsystem, a shelf for each call level"],
   clusters: ["Clusters", "Files that belong together, near each other"],
+  words: ["Words", "Clouds of names: what each subsystem talks about"],
   trace: ["Trace", "Follow the calls from one function to the next"],
   matrix: ["Matrix", "Which subsystem calls which"],
   table: ["Table", "All files and functions, to sort and filter"],
