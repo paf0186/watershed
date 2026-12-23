@@ -1,0 +1,207 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test as base, type Page } from "@playwright/test";
+
+const VIEWS = ["map", "layers", "clusters", "words", "trace", "matrix", "table"];
+
+/** Every test fails on an error in the page or the console. */
+const test = base.extend<{ errors: string[] }>({
+  errors: [async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await use(errors);
+    expect(errors).toEqual([]);
+  }, { auto: true }],
+});
+
+async function open(page: Page, hash = "#/sample/map") {
+  await page.goto(`/${hash}`);
+  await page.waitForFunction(() => (window as any).watershed?.state.historyReady.value);
+}
+const panel = (page: Page) => page.getByRole("complementary", { name: "Details" });
+
+for (const view of VIEWS) test(`${view} opens from its address, with something in it`, async ({ page }) => {
+  await open(page, `#/sample/${view}`);
+  await expect(page.getByRole("navigation", { name: "View" }).locator("[aria-current]")).toHaveText(new RegExp(view, "i"));
+  if (view === "table") await expect(page.getByRole("row")).not.toHaveCount(1);
+  else if (view === "matrix") await expect(page.getByRole("table")).toBeVisible();
+  else if (view === "trace") await expect(page.locator("main")).toContainText(/function/i);
+  else if (view === "words") await expect.poll(() => page.evaluate(() => (window as any).watershed.words.count)).toBeGreaterThan(8);
+  else {
+    // More than one colour in the middle of the picture means that blocks are drawn.
+    const shot = await page.locator(".scene canvas").first().screenshot();
+    const colours = await page.evaluate(async (bytes) => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)])), at = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+      at.drawImage(image, 0, 0);
+      const { data } = at.getImageData(image.width * 0.4, image.height * 0.3, image.width * 0.35, image.height * 0.4), seen = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) seen.add(((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4));
+      return seen.size;
+    }, [...shot]);
+    expect(colours).toBeGreaterThan(8);
+  }
+});
+
+test("find a function, read it, follow its calls and come back", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: /Name, or parts/ }).fill("io_wr");
+  await expect(page.getByRole("dialog").getByRole("option").first()).toContainText("io_write");
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByRole("heading", { name: "io_write()" })).toBeVisible();
+  await expect(panel(page)).toContainText("int rc = lock_take(f);");
+  await expect(page).toHaveURL(/at=core\/io\.c::io_write/);
+  await panel(page).getByRole("button", { name: /io_submit/ }).first().click();
+  await expect(panel(page).getByRole("heading", { name: "io_submit()" })).toBeVisible();
+  // A call through the table of operations can reach both stores.
+  await expect(panel(page)).toContainText("disk_write");
+  await expect(panel(page)).toContainText("net_write");
+  await page.goBack();
+  await expect(panel(page).getByRole("heading", { name: "io_write()" })).toBeVisible();
+  await page.goForward();
+  await expect(panel(page).getByRole("heading", { name: "io_submit()" })).toBeVisible();
+});
+
+test("take a tour with the keys", async ({ page }) => {
+  await open(page);
+  await panel(page).getByRole("button", { name: /A write/ }).click();
+  await expect(panel(page)).toContainText("The program asks for a write.");
+  await page.keyboard.press("]");
+  await page.keyboard.press("]");
+  await expect(panel(page)).toContainText("The bytes land.");
+  await expect(page).toHaveURL(/tour=write\.3/);
+  await page.keyboard.press("[");
+  await expect(panel(page)).toContainText("It takes a lock first.");
+  await page.keyboard.press("Escape");
+  await expect(panel(page).getByRole("heading", { name: "Sample" })).toBeVisible();
+});
+
+test("a pasted stack trace becomes a way through the picture", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Read a stack trace" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Call Trace:\n disk_write+0x1/0x20 [store]\n io_submit+0x5/0x30 [core]\n vfs_write+0x1/0x2\n");
+  await expect(page.getByRole("dialog")).toContainText("2 of 3 frames");
+  await page.getByRole("dialog").getByRole("button", { name: "Show it in the picture" }).click();
+  await expect(panel(page).getByRole("region", { name: "Stack trace" })).toContainText("io_submit");
+  await expect(panel(page).getByRole("heading", { name: "disk_write()" })).toBeVisible();
+});
+
+test("what a function reaches, and the path to another", async ({ page }) => {
+  await open(page, "#/sample/map?at=app/main.c::app_write");
+  await panel(page).getByRole("button", { name: "What it reaches" }).click();
+  await expect(page).toHaveURL(/reach=\d/);
+  await page.keyboard.press("Escape");
+  await panel(page).getByRole("button", { name: /Path from here/ }).click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: /Name, or parts/ }).fill("net_send");
+  await page.keyboard.press("Enter");
+  await panel(page).getByRole("button", { name: "Find the way" }).click();
+  await expect(panel(page)).toContainText(/app_write[\s\S]*io_write[\s\S]*io_submit[\s\S]*net_write[\s\S]*net_send/);
+});
+
+test("pick a word and see its functions", async ({ page }) => {
+  await open(page, "#/sample/words");
+  const at = await (await page.waitForFunction(() => (window as any).watershed.words?.look("disk"))).jsonValue();
+  const box = (await page.locator(".words canvas").boundingBox())!;
+  await page.mouse.click(box.x + at.x, box.y + at.y);
+  await expect(page).toHaveURL(/word=disk/);
+  await expect(panel(page)).toContainText("disk_write");
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/word=/);
+});
+
+test("who works on it, and one person's part", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Colour shows").selectOption({ label: "Who works on it" });
+  await expect(page.getByRole("region", { name: "Months to show" })).toBeVisible();
+  await panel(page).getByRole("button", { name: /^Bo/ }).click();
+  await expect(panel(page).getByRole("heading", { name: "Bo", exact: true })).toBeVisible();
+  await expect(panel(page)).toContainText("disk.c");
+  await expect(page).toHaveURL(/who=Bo/);
+});
+
+test("filters change what is drawn, and the address keeps them", async ({ page }) => {
+  await open(page);
+  const shown = () => page.evaluate(() => (window as any).watershed.state.shown.value.reduce((a: number, b: number) => a + b, 0));
+  const before = await shown();
+  await page.getByLabel("Tests").check();
+  expect(await shown()).toBe(before + 1);
+  await page.reload();
+  await expect(page.getByLabel("Tests")).toBeChecked();
+});
+
+test("another project starts afresh", async ({ page }) => {
+  await open(page, "#/sample/map?at=core/io.c::io_write");
+  await page.getByRole("navigation", { name: "Project" }).getByRole("button").nth(1).click();
+  await expect(page).toHaveURL(/#\/second\/map$/);
+  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Sample");
+});
+
+test("a dialog keeps the focus, and gives it back", async ({ page }) => {
+  await open(page);
+  const help = page.getByRole("button", { name: "Help" });
+  await help.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
+  // Past the end of the dialog is the browser's own bar, never the page behind.
+  expect(await page.evaluate(() => { const at = document.activeElement; return !at || at.closest("dialog") ? "dialog" : at.tagName; })).toMatch(/dialog|BODY|HTML/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(help).toBeFocused();
+});
+
+test("the first Tab offers a way past the header", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to the picture" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+});
+
+test("nothing is drawn while nothing changes", async ({ page }) => {
+  await open(page);
+  await page.waitForTimeout(500);
+  const count = () => page.evaluate(() => (window as any).watershed.picture.stage.renderer.info.render.frame as number);
+  const before = await count();
+  await page.waitForTimeout(1000);
+  expect(await count()).toBe(before);
+  await page.keyboard.press("3");
+  await expect.poll(count).toBeGreaterThan(before);
+});
+
+for (const theme of ["light", "dark", "contrast"]) for (const view of VIEWS)
+  test(`${view} in ${theme} passes the accessibility checks, with no small text`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("watershed-theme", t), theme);
+    await open(page, `#/sample/${view}?at=core/io.c::io_write`);
+    await expect(panel(page)).toContainText("lock_take(f)");
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "wcag2aaa"]).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => `${n.target} ${n.any[0]?.message ?? ""}`).join(" | ")}`)).toEqual([]);
+    const small = await page.evaluate(() => {
+      const out = new Set<string>(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const el = node.parentElement!, size = parseFloat(getComputedStyle(el).fontSize);
+        if (node.textContent!.trim() && el.checkVisibility() && size < 14 && !["SCRIPT", "STYLE"].includes(el.tagName)) out.add(`${el.tagName}.${el.className} ${size}px ${node.textContent!.trim().slice(0, 20)}`);
+      }
+      return [...out];
+    });
+    expect(small).toEqual([]);
+  });
+
+for (const view of VIEWS) test(`${view} fits a phone and the largest text`, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("watershed-text", "xl"));
+  await page.setViewportSize({ width: 375, height: 740 });
+  await open(page, `#/sample/${view}?at=core/io.c::io_write`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const main = (await page.locator("main").boundingBox())!;
+  expect(main.height).toBeGreaterThan(200);
+});
+
+base("without 3D the page says so and offers the other views", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) { return kind.startsWith("webgl") ? null : real.call(this, kind, ...rest); } as never;
+  });
+  await open(page);
+  await expect(page.getByRole("alert")).toContainText("cannot draw in 3D");
+  await page.getByRole("alert").getByRole("button", { name: "Words" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).watershed.words?.count)).toBeGreaterThan(8);
+});

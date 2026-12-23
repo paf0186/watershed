@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 from . import export, history
@@ -81,7 +82,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
     if not dist.exists():
         subprocess.run(["npm", "ci", "--silent"], cwd=ROOT / "web", check=True)
         subprocess.run(["npm", "run", "--silent", "build"], cwd=ROOT / "web", check=True)
-    handler = functools.partial(Handler, directory=str(dist))
+    handler = functools.partial(Handler, directory=str(dist), data=args.data.resolve())
     with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         print(f"http://127.0.0.1:{args.port}/")
         server.serve_forever()
@@ -90,14 +91,24 @@ def cmd_serve(args: argparse.Namespace) -> None:
 class Handler(http.server.SimpleHTTPRequestHandler):
     """The built page, with data read fresh, and the text of local projects' files."""
 
+    def __init__(self, *args, data: Path = DATA, **kwargs) -> None:
+        self.data = data  # the parent answers the request before it returns
+        super().__init__(*args, **kwargs)
+
     def translate_path(self, path: str) -> str:
-        clean = path.split("?", 1)[0].split("#", 1)[0]
-        if clean.startswith("/data/") and ".." not in clean:
-            return str(DATA / clean[6:])
-        return super().translate_path(path)
+        # The parent takes out every `..` and maps the rest below `directory`.
+        clean = Path(super().translate_path(path)).relative_to(self.directory)
+        if clean.parts[:1] == ("data",):
+            return str(self.data.joinpath(*clean.parts[1:]))
+        return str(Path(self.directory) / clean)
 
     def do_GET(self) -> None:
-        match = re.fullmatch(r"/source/([\w.-]+)/(.+)", self.path.split("?", 1)[0])
+        # Another site may point its own name at this machine to read what is served here.
+        if self.headers.get("Host", "").rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+            self.send_error(403)
+            return
+        path = urllib.parse.unquote(self.path.split("?", 1)[0])
+        match = re.fullmatch(r"/source/([\w.-]+)/(.+)", path)
         if match:
             self.send_source(*match.groups())
         else:
@@ -147,6 +158,7 @@ def parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_add)
     p = sub.add_parser("serve", help="open the views on this machine")
     p.add_argument("--port", type=int, default=8750)
+    p.add_argument("--data", type=Path, default=DATA, help="what `build --out` wrote")
     p.set_defaults(func=cmd_serve)
     return top
 

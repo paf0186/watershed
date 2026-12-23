@@ -26,7 +26,9 @@ export function App() {
     <Header />
     <div class="body">
       <main id="main" tabIndex={-1}>
-        <Scene hidden={!is3D(view)} />
+        <Scene hidden={!is3D(view) || s.flat.value} />
+        {s.flat.value && is3D(view) && <div class="failure" role="alert"><p>This browser cannot draw in 3D here. The other views still work.</p>
+          <div class="actions">{(["words", "trace", "table"] as const).map((v) => <button key={v} class="button" onClick={() => { s.view.value = v; }}>{v[0].toUpperCase() + v.slice(1)}</button>)}</div></div>}
         {m && view === "words" && <Words key={m.core.project.id} />}{m && view === "trace" && <Trace />}{m && view === "matrix" && <Matrix />}{m && view === "table" && <Table />}
         {s.failure.value && <p class="failure" role="alert">{s.failure.value} <button class="button" onClick={() => location.reload()}>Try again</button></p>}
         {!m && !s.failure.value && <p class="loading" role="status">Loading…</p>}
@@ -43,8 +45,7 @@ function Scene({ hidden }: { hidden: boolean }) {
     try { picture = new Picture(gl.current!, over.current!); }
     catch (error) {
       console.error(error);
-      s.failure.value = "This browser cannot draw in 3D here. The Trace, Matrix and Table views still work.";
-      batch(() => { s.view.value = "table"; });
+      s.flat.value = true;
       return;
     }
     const fit = () => {

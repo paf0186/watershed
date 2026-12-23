@@ -48,7 +48,7 @@ h1 { font-size: var(--xl); line-height: 1.2; font-weight: 700; letter-spacing: -
 h2 { font-size: var(--lg); line-height: 1.25; font-weight: 700; }
 h3 { font-size: var(--md); line-height: 1.3; font-weight: 650; }
 a { color: var(--accent); text-underline-offset: 0.15em; }
-code, kbd, pre, textarea { font-family: var(--mono); font-size: 0.94em; }
+code, kbd, pre, textarea { font-family: var(--mono); font-size: max(0.94em, 0.875rem); }
 code { font-variant-ligatures: none; }
 kbd { padding: 0 0.4em; border: 1px solid var(--border-strong); border-radius: 5px; font-size: var(--xs); background: var(--surface-2); }
 button, select, input, textarea { font: inherit; color: inherit; }
@@ -104,9 +104,11 @@ input[type="range"] { width: 100%; margin: 0.35rem 0 0; accent-color: var(--wate
 .ends { display: flex; justify-content: space-between; font-size: var(--xs); color: var(--muted); margin-top: -0.25rem; }
 .checks { display: grid; gap: 0.35rem; }
 .check { display: flex; align-items: baseline; gap: 0.55rem; font-size: var(--sm); cursor: pointer; }
-.check input { appearance: none; width: 1.1rem; height: 1.1rem; margin: 0; transform: translateY(0.18rem); flex: none; border: 1.5px solid var(--border-strong); border-radius: 4px; background: var(--surface-2); cursor: pointer; }
-.check input:checked { border-color: var(--accent); background: var(--accent); }
-.check input:checked::before { content: ""; display: block; width: 0.32rem; height: 0.62rem; margin: 0.02rem 0 0 0.31rem; border: solid var(--on-accent); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg); }
+/* The box that is seen is smaller than the one that can be hit. */
+.check input { appearance: none; position: relative; width: 1.5rem; height: 1.5rem; margin: -0.2rem; transform: translateY(0.34rem); flex: none; cursor: pointer; }
+.check input::before { content: ""; position: absolute; inset: 0.2rem; border: 1.5px solid var(--border-strong); border-radius: 4px; background: var(--surface-2); }
+.check input:checked::before { border-color: var(--accent); background: var(--accent); }
+.check input:checked::after { content: ""; position: absolute; left: 0.59rem; top: 0.3rem; width: 0.32rem; height: 0.62rem; border: solid var(--on-accent); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg); }
 .check .note { margin-left: auto; font-variant-numeric: tabular-nums; }
 
 .swatch { flex: none; display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); }
@@ -174,7 +176,12 @@ button.key:hover { background: var(--surface-2); }
 .section[open] > summary::after, .group[open] > summary::after { content: "−"; }
 .section > summary .note, .group > summary .note { margin-left: auto; }
 .section-body { padding-top: 0.25rem; }
+.several > ul { margin-left: 0.55rem; padding-left: 0.6rem; border-left: 2px solid var(--border); }
 .group > summary { font-size: var(--sm); font-weight: 550; padding: 0.3rem 0; }
+.several > summary { font-weight: inherit; padding: 0.3rem 0.45rem; }
+.several > summary:hover { background: var(--surface-2); }
+.several > summary .note, .several > summary .row-note { margin-left: 0; }
+.several-mark { box-shadow: inset 0 0 0 2px var(--muted); }
 .list { display: grid; }
 .row { display: flex; align-items: baseline; gap: 0.55rem; width: calc(100% + 0.9rem); margin: 0 -0.45rem; padding: 0.3rem 0.45rem; border-radius: var(--radius-sm); font-size: var(--sm); line-height: 1.35; }
 .row .swatch { align-self: center; }

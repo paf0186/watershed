@@ -34,6 +34,8 @@ class Checkout:
         """The bytes of a text file, or None for one that is binary or huge."""
         full = self.path / path
         try:
+            if not full.resolve().is_relative_to(self.path.resolve()):
+                return None  # a link to somewhere else on this machine
             if full.stat().st_size > MAX_BYTES:
                 return None
             data = full.read_bytes()

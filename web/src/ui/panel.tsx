@@ -239,8 +239,9 @@ function FuncPanel({ f }: { f: number }) {
     {s.reached.value?.from === f && <ReachCard />}
     {!ready ? <p class="quiet">Loading the calls…</p> : <>
       <Section title="Calls" note={count(once.length)}>
-        {once.length ? <Short items={once} first={12} noun="calls" each={([x, times]) => x.targets.length
-          ? <FuncRow key={`${x.line}${x.name}`} f={x.targets[0]} tags={<Tags site={x} />} note={`line ${x.line}${times > 1 ? ` and ${times - 1} more` : ""}`} />
+        {once.length ? <Short items={once} first={12} noun="calls" each={([x, times]) => x.targets.length > 1
+          ? <Several key={`${x.line}${x.name}`} site={x} note={`line ${x.line}${times > 1 ? ` and ${times - 1} more` : ""}`} />
+          : x.targets.length ? <FuncRow key={`${x.line}${x.name}`} f={x.targets[0]} tags={<Tags site={x} />} note={`line ${x.line}${times > 1 ? ` and ${times - 1} more` : ""}`} />
           : <li key={`${x.line}${x.name}`} class="row plain"><span class="row-main"><code>{x.name}</code><span class="tag">outside</span></span><span class="row-note">line {x.line}</span></li>} />
           : <p class="quiet">None{quiet ? " but logging, lists and calls to outside code" : ""}.</p>}
         {(quiet > 0 || plumbing) && <Check label="Logging, lists and outside code too" note={plumbing ? undefined : count(quiet)} checked={plumbing} onChange={setPlumbing} />}
@@ -263,11 +264,19 @@ function wayIn(entry: string): string {
   return `The system calls it through ${entry}.`;
 }
 
+/** A call that several functions can answer: all of them, the shown ones first. */
+function Several({ site, note }: { site: Site; note: string }) {
+  const m = s.model.value!, all = useMemo(() => [...site.targets].sort((a, b) => m.files.kind[m.fileOf(a)] - m.files.kind[m.fileOf(b)] || m.fileOf(a) - m.fileOf(b)), [site]);
+  return <li><details class="group several" open={all.length <= 4}>
+    <summary class="row"><span class="swatch several-mark" /><span class="row-main"><code>{site.table ? `${site.table}.` : ""}{site.name}</code><Tags site={site} /></span><span class="row-note">{note}</span></summary>
+    <Short items={all} first={12} noun="functions" each={(f) => <FuncRow key={f} f={f} />} /></details></li>;
+}
+
 /** Each function once, where it is first called, with how often. A call always made speaks for the others. */
 function fold(sites: Site[]): [Site, number][] {
   const by = new Map<string, [Site, number]>();
   for (const x of sites) {
-    const id = x.targets.length ? String(x.targets[0]) : x.name, had = by.get(id);
+    const id = x.targets.length === 1 ? String(x.targets[0]) : `${x.table}.${x.name}`, had = by.get(id);
     if (!had) by.set(id, [x, 1]);
     else by.set(id, [had[0].flags && !x.flags ? { ...had[0], flags: 0 } : had[0], had[1] + 1]);
   }

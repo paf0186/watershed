@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useRef, useState, useLayoutEffect } from "preact/hooks";
 import * as s from "../state.ts";
 import { Kind, CLEANUP, COND, ERROR, LOOP } from "../data/types.ts";
 import type { Site } from "../data/model.ts";
@@ -88,7 +88,12 @@ export function Check({ label, note, checked, onChange }: { label: ComponentChil
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
+  useLayoutEffect(() => {
+    // The dialog is gone before the browser can give the focus back, so that is done here.
+    const d = ref.current!, before = document.activeElement as HTMLElement | null;
+    d.showModal();
+    return () => { d.close(); if (before?.isConnected) before.focus({ preventScroll: true }); };
+  }, []);
   const out = (e: MouseEvent) => { if (e.target === ref.current) onClose(); };
   return <dialog ref={ref} class={wide ? "dialog wide" : "dialog"} aria-label={title} onClose={onClose} onCancel={onClose} onMouseDown={out}>
     <div class="dialog-body"><header><h2>{title}</h2><button class="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>

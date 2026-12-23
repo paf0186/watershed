@@ -18,6 +18,7 @@ const CELL = 2, COARSE = 4;
 export function territories(seeds: { x: number; y: number; share: number }[], w: number, h: number, step: number): Int16Array {
   const cols = Math.ceil(w / step), lines = Math.ceil(h / step), owner = new Int16Array(cols * lines).fill(-1);
   const at = seeds.map((s) => ({ ...s, reach: 0 })), n = at.length;
+  if (!n) return owner;
   // The whole has no corners.
   const inside: number[] = [];
   for (let r = 0; r < lines; r++) for (let c = 0; c < cols; c++)

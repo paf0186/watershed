@@ -24,7 +24,7 @@ export function Header() {
       <button key={v} title={NAMES[v][1]} aria-current={v === s.view.value ? "page" : undefined}
         onClick={() => { s.view.value = v; const f = s.place.value?.func; if (v === "trace" && f != null) s.openTrace(f); }}>{NAMES[v][0]}</button>)}</nav>
     <div class="top-end">
-      <button class="find" onClick={() => { s.dialog.value = "search"; }}><Icon name="search" size={18} /><span>Find a file or function</span><kbd>/</kbd></button>
+      <button class="find" aria-label="Find a file or function" onClick={() => { s.dialog.value = "search"; }}><Icon name="search" size={18} /><span>Find a file or function</span><kbd>/</kbd></button>
       <button class="icon-button wide-only" title="Read a stack trace" aria-label="Read a stack trace" onClick={() => { s.dialog.value = "stack"; }}><Icon name="stack" /></button>
       <Display />
       <button class="icon-button" title="Help" aria-label="Help" onClick={() => { s.dialog.value = "help"; }}><Icon name="help" /></button>

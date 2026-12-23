@@ -27,7 +27,7 @@ const FORMS: RegExp[] = [
   /^\s*at\s+(?<name>[\w$.<>]+)\s+\((?<file>[^():]+):(?<line>\d+)/,
 ];
 /** A trace may also be a plain list of names, one on each line. */
-const BARE = /^\s*(?:[-*>→]\s*)?(?<name>[A-Za-z_][\w.]*)(?:\(\))?\s*$/;
+const BARE = /^\s*(?:(?:[-=]*>|[-*→])\s*)?(?<name>[A-Za-z_][\w.]*)(?:\(\))?\s*$/;
 
 /** The compiler's copies of a function: ll_file_write.isra.0, .cold, .constprop.3. */
 const plain = (name: string) => name.replace(/\.(isra|cold|constprop|part|llvm|lto_priv)(\.\d+)*/g, "");

@@ -109,6 +109,6 @@ function Help() {
     </dl>
     <h3>How far to trust it</h3>
     <p>The calls come from reading the source, not from running it. A call through a table of functions shows every function that could answer, and a call matched only by its name says <span class="tag tag-guess">likely</span>. Code built by macros or chosen at run time can be missed. For {project.name}, {Math.round(project.fit * 100)}% of the calls between files fit the levels in the picture; the rest go sideways or up.</p>
-    <p class="quiet">{project.name} was read at <a href={project.web.replace(/\/blob\/.*/, `/commit/${project.commit}`)} target="_blank" rel="noreferrer">commit {project.commit.slice(0, 10)}</a>. The code of this page is at <a href="https://github.com/paf0186/watershed" target="_blank" rel="noreferrer">github.com/paf0186/watershed</a>, where you can also see how to add a project.</p>
+    <p class="quiet">{project.name} was read at {project.web ? <a href={project.web.replace(/\/blob\/.*/, `/commit/${project.commit}`)} target="_blank" rel="noreferrer">commit {project.commit.slice(0, 10)}</a> : <>commit {project.commit.slice(0, 10)}</>}. The code of this page is at <a href="https://github.com/paf0186/watershed" target="_blank" rel="noreferrer">github.com/paf0186/watershed</a>, where you can also see how to add a project.</p>
   </Dialog>;
 }

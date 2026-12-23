@@ -31,6 +31,8 @@ export const model = signal<Model | null>(null);
 export const callsReady = signal(false);
 export const historyReady = signal(false);
 export const failure = signal("");
+/** This browser cannot draw in 3D. */
+export const flat = signal(false);
 
 export const view = signal<View>("map");
 export const place = signal<Place | null>(null);
