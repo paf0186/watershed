@@ -8,7 +8,7 @@ const test = base.extend<{ errors: string[] }>({
   errors: [async ({ page }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    page.on("console", (m) => { if (m.type() === "error" || /GL_INVALID|WebGL: (?!CONTEXT_LOST)/.test(m.text())) errors.push(m.text().slice(0, 200)); });
     await use(errors);
     expect(errors).toEqual([]);
   }, { auto: true }],
@@ -39,6 +39,19 @@ for (const view of VIEWS) test(`${view} opens from its address, with something i
     }, [...shot]);
     expect(colours).toBeGreaterThan(8);
   }
+});
+
+test("a tab that is opened behind another draws when it comes to the front", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window), held: FrameRequestCallback[] = [];
+    let front = false;
+    window.requestAnimationFrame = (f) => (front ? real(f) : held.push(f));
+    Object.assign(window, { toFront: () => { front = true; held.splice(0).forEach((f) => real(f)); } });
+  });
+  await open(page, "#/sample/layers");
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (window as any).toFront());
+  await page.waitForTimeout(300);  // an error in the drawing fails the test
 });
 
 test("find a function, read it, follow its calls and come back", async ({ page }) => {

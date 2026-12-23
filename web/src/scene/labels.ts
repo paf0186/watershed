@@ -16,13 +16,14 @@ interface Label {
   must?: boolean;
   /** Where else it may go when its place is taken, in pixels. */
   or?: readonly (readonly [number, number])[];
-  colour?: string;
+  /** What the name is for, when a line leads down to it. */
+  to?: { x: number; y: number };
 }
 
 const FONT = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
 const MONO = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
 
-const HERE = [[0, 0]] as const, ABOVE = [[0, 0], [0, -44], [0, -88], [0, -132]] as const;
+const HERE = [[0, 0]] as const;
 const AROUND = [[0, 0], [0, -16], [0, 16], [0, -30], [0, 30], [-34, 0], [34, 0], [-34, -20], [34, -20], [-34, 20], [34, 20]] as const;
 
 /** Words on lines of about `most` letters. */
@@ -33,6 +34,19 @@ export function wrap(text: string, most: number): string[] {
     if (last !== undefined && (last.length + word.length < most || last.length < 4)) out[out.length - 1] = `${last} ${word}`; else out.push(word);
   }
   return out;
+}
+
+/** The fewest lines, up to three, that are no wider than `enough`, as even as they can be. */
+export function even(text: string, width: (text: string) => number, enough: number): string[] {
+  const words = text.split(" ");
+  let best = [text], least = width(text);
+  const attempt = (...ends: number[]) => {
+    const lines = [0, ...ends].map((from, i) => words.slice(from, ends[i]).join(" ")), w = Math.max(...lines.map(width));
+    if (w < least) { least = w; best = lines; }
+  };
+  if (least > enough) for (let i = 1; i < words.length; i++) attempt(i);
+  if (least > enough) for (let i = 1; i < words.length; i++) for (let j = i + 1; j < words.length; j++) attempt(i, j);
+  return best;
 }
 
 /** Names over the picture. Each is upright and full size, or not there at all. */
@@ -131,11 +145,15 @@ export class Labels {
       pen.strokeText(label.text, x, y); pen.fillStyle = css(p.ink); pen.fillText(label.text, x, y);
     } else {
       const lines = label.lines ?? [label.text];
+      if (label.to && label.to.y > y + h / 2 + 4) {
+        pen.beginPath(); pen.moveTo(label.to.x, y + h / 2 + 2); pen.lineTo(label.to.x, label.to.y);
+        pen.lineWidth = 1; pen.strokeStyle = css(p.ink); pen.globalAlpha = alpha * 0.5; pen.stroke();
+      }
       lines.forEach((text, i) => {
         const at = y + (i - (lines.length - 1) / 2) * label.size * this.scale * 1.15;
         pen.lineWidth = 5; pen.strokeStyle = css(p.page); pen.globalAlpha = alpha * 0.92;
         pen.strokeText(text, x, at);
-        pen.globalAlpha = alpha; pen.fillStyle = label.colour ?? css(p.ink); pen.fillText(text, x, at);
+        pen.globalAlpha = alpha; pen.fillStyle = css(p.ink); pen.fillText(text, x, at);
       });
     }
     pen.globalAlpha = 1;
@@ -171,20 +189,12 @@ export class Labels {
     if (hover && hover.file !== place?.file) { const l = named(hover, "hover"); if (l) must.push(l); }
 
     // Subsystems.
-    if (scene !== "clusters" || !place) for (const [g, at] of layout.anchors) {
+    if (scene === "layers") this.columns(places);
+    else if (scene !== "clusters" || !place) for (const [g, at] of layout.anchors) {
       const p = stage.project(at[0], at[1], at[2]), sub = model.core.subsystems[g];
       if (p.z > 1 || (focus.size && !focus.has(g))) continue;
-      const size = scene === "map" ? 19 : 16;
-      const lines = wrap(sub.label, scene === "map" ? 16 : 12);
-      places.push({ id: `g${g}`, text: sub.label, lines, x: p.x, y: p.y - (scene === "layers" ? (lines.length - 1) * size * this.scale * 0.6 : 0),
-        size, weight: 700, style: "place", or: scene === "layers" ? ABOVE : AROUND });
-    }
-    if (scene === "layers") {
-      const x = layout.min[0] - 2;
-      for (const [text, y] of [["Calls the others", layout.tall], ["Called by the others", 3]] as const) {
-        const p = stage.project(x, y, 0);
-        if (p.z < 1) places.push({ id: text, text, lines: wrap(text, 9), x: p.x - 44, y: p.y, size: 14, weight: 500, style: "axis", or: AROUND });
-      }
+      places.push({ id: `g${g}`, text: sub.label, lines: wrap(sub.label, scene === "map" ? 16 : 12), x: p.x, y: p.y,
+        size: scene === "map" ? 19 : 16, weight: 700, style: "place", or: AROUND });
     }
 
     // The busiest files at the other end of a call.
@@ -211,6 +221,34 @@ export class Labels {
       this.roofs(roofs, tiles);
     } else if (scene === "layers") this.roofs(roofs, tiles);
     return [must, places, linked, dirs, roofs, tiles];
+  }
+
+  /** The names of the columns, in as few rows as they fit, each with a line down to its column. */
+  private columns(places: Label[]): void {
+    const { stage } = this.picture, model = this.picture.model!, layout = this.picture.layout!, focus = s.focus.value;
+    const { width } = stage.size, { left, right } = stage.edges, size = 15, ends: number[] = [];
+    const wide = (text: string) => this.width(text, `700 ${size * this.scale}px ${FONT}`);
+    const at = [...layout.anchors].map(([g, a]) => ({ g, p: stage.project(a[0], a[1], a[2]) }))
+      .filter(({ g, p }) => p.z < 1 && p.x > left && p.x < width && !(focus.size && !focus.has(g))).sort((a, b) => a.p.x - b.p.x);
+    const named = at.map(({ g, p }) => { const lines = even(model.core.subsystems[g].label, wide, 88 * this.scale); return { g, p, lines, w: Math.max(...lines.map(wide)), h: size * this.scale * 1.15 * lines.length }; });
+    const first = Math.max(0, ...named.map((c) => c.h)) + 12;
+    let line = 0;
+    for (const { g, p, lines, w, h } of named) {
+      const x = Math.min(width - right - w / 2 - 6, Math.max(left + w / 2 + 6, p.x));
+      // The line down from the second row has to pass between two names of the first.
+      const to = { x: Math.min(x + w / 2 - 4, Math.max(x - w / 2 + 4, p.x)), y: p.y };
+      const row = [0, 1].find((k) => (ends[k] ?? 0) + 10 < x - w / 2 && (k ? (ends[0] ?? 0) + 4 < to.x : line + 4 < x - w / 2));
+      if (row === undefined) continue;  // no room: the key still has it
+      ends[row] = x + w / 2;
+      if (row) line = to.x;
+      places.push({ id: `g${g}`, text: lines.join(" "), lines, x, y: p.y - 4 - (row ? first : 0) - h / 2, size, weight: 700, style: "place", to: row ? to : undefined });
+    }
+    if (width < 700) return;
+    const { min, max, tall } = layout, x = min[0] + (max[0] - min[0]) * 0.045;
+    for (const [text, y] of [["Calls the others", tall], ["Called by the others", 3]] as const) {
+      const p = stage.project(x, y, 0);
+      if (p.z < 1) places.push({ id: text, text, lines: wrap(text, 9), x: p.x, y: p.y, size: 14, weight: 500, style: "axis", or: AROUND });
+    }
   }
 
   /** File names on roofs, and function names on tiles, where the whole name fits. */

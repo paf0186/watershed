@@ -207,7 +207,7 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
       if (list) list.push(f); else shelves.set(band, [f]);
     }
     const spread = [...shelves.values()].map((files) => files.reduce((sum, f) => sum + side(f) + 0.3, 0));
-    const width = Math.max(9, Math.min(26, spread.sort((a, b) => b - a)[Math.floor(spread.length / 6)] ?? 0));
+    const width = Math.max(12, Math.min(25, spread.sort((a, b) => b - a)[Math.floor(spread.length / 6)] ?? 0));
     let deep = 0;
     for (const [band, files] of shelves) {
       let row: number[] = [], used = 0, z = 0;
@@ -231,7 +231,7 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
       deep = Math.max(deep, z);
     }
     put(out, model.nFiles + g.i, x + width / 2, -0.6, -deep / 2, width, 0.6, deep + 1);
-    out.anchors.set(g.plate.group, [x + width / 2, LAYERS.tall + shelf * 1.6, 0]);
+    out.anchors.set(g.plate.group, [x + width / 2, LAYERS.tall + shelf, 0]);
     x += width + 3.2;
   }
   // Centre the columns.
@@ -240,10 +240,11 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
   for (const a of out.anchors.values()) a[0] -= shift;
   out.min[0] -= shift; out.max[0] -= shift;
   // As high as there is room for, with the names above.
-  const rise = Math.min(1.9, Math.max(0.7, ((x / shape.room) * 0.68) / LAYERS.tall));
+  const rise = Math.min(1.9, Math.max(0.7, ((x / shape.room) * 0.82) / LAYERS.tall));
   for (let i = 1; i < model.nFiles * STRIDE; i += STRIDE) out.boxes[i] *= rise;
   for (const a of out.anchors.values()) a[1] *= rise;
-  out.tall = LAYERS.tall * rise; out.max[1] = (LAYERS.tall + shelf * 2) * rise;
+  out.tall = LAYERS.tall * rise; out.max[1] = (LAYERS.tall + shelf * 4) * rise;
+  out.min[0] -= x * 0.09;  // for the words beside the highest and lowest shelf
   return out;
 }
 

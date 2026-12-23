@@ -326,6 +326,7 @@ export class Stage {
     const far = this.camera.position.distanceTo(this.controls.target);
     (this.uniforms.uFade.value as THREE.Vector2).set(this.cloud ? far * 0.95 : 1e6, this.cloud ? far + 110 : 2e6);
     if (this.dirtyShadow && (this.uniforms.uShade.value as number) > 0) this.castShadow();
+    else this.renderer.initRenderTarget(this.shadow);  // the blocks need the texture, even with no shadow in it
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.camera);
     let more = this.tweens.size > 0 || moving;
