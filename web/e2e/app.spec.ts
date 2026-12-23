@@ -174,10 +174,12 @@ test("the first Tab offers a way past the header", async ({ page, browserName })
 test("nothing is drawn while nothing changes", async ({ page }) => {
   await open(page);
   const count = () => page.evaluate(() => (window as any).watershed.picture.stage.renderer.info.render.frame as number);
-  const drawnInASecond = async () => { const n = await count(); await page.waitForTimeout(1000); return await count() - n; };
-  await expect.poll(drawnInASecond, { timeout: 15_000 }).toBe(0);  // a slow machine takes a while over the first frames
-  expect(await drawnInASecond()).toBe(0);
+  await page.evaluate(() => document.fonts.ready.then(() => 0));  // names are measured again then
+  // A slow machine can hold a frame back for more than a second, so being quiet is not enough: none may be waiting.
+  await expect.poll(() => look(page, (w) => w.picture.stage.asked), { timeout: 15_000 }).toBe(0);
   const before = await count();
+  await page.waitForTimeout(1000);
+  expect([await count(), await look(page, (w) => w.picture.stage.asked)]).toEqual([before, 0]);
   await page.keyboard.press("3");
   await expect.poll(count).toBeGreaterThan(before);
 });
