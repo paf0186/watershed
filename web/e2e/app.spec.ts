@@ -16,7 +16,8 @@ const test = base.extend<{ errors: string[] }>({
 
 async function open(page: Page, hash = "#/sample/map") {
   await page.goto(`/${hash}`);
-  await page.waitForFunction(() => (window as any).watershed?.state.historyReady.value);
+  // On a timer: one test holds back the frames that Playwright would otherwise count.
+  await page.waitForFunction(() => (window as any).watershed?.state.historyReady.value, null, { polling: 50 });
 }
 const panel = (page: Page) => page.getByRole("complementary", { name: "Details" });
 
