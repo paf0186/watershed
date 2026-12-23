@@ -37,8 +37,11 @@ function Empty() {
   }, [m]);
   return <div class="flat"><header class="flat-head"><h1>Trace</h1><p>Follow the calls from a function, one after another. Pick a place to start, or find a function with <kbd>/</kbd>.</p></header>
     <div class="starts"><Short items={starts} first={14} noun="places to start" each={(f) => <li key={f}><button class="row" onClick={() => { s.chain.value = [f]; s.selectFunc(f); }}>
-      <Swatch group={m.groupOf(m.fileOf(f))} /><span class="row-main"><code>{m.funcName(f)}</code></span><span class="row-note">{m.entry(f) || m.names[m.fileOf(f)]}</span></button></li>} /></div></div>;
+      <Swatch group={m.groupOf(m.fileOf(f))} /><span class="row-main"><code>{m.funcName(f)}</code></span><span class="row-note">{note(m, f)}</span></button></li>} /></div></div>;
 }
+
+/** What calls it, or its file. Programs mostly start in a function called main, so there the file says more. */
+const note = (m: Model, f: number) => { const entry = m.entry(f); return entry && entry !== "program start" ? entry : m.names[m.fileOf(f)]; };
 
 function Callers({ f }: { f: number }) {
   const m = s.model.value!, callers = useMemo(() => m.callers(f).sort((a, b) => m.files.kind[m.fileOf(a.func)] - m.files.kind[m.fileOf(b.func)]), [f]);

@@ -64,14 +64,15 @@ main:focus-visible { outline: none; box-shadow: none; }
 .skip:focus { top: 0.5rem; }
 
 /* -- the bar at the top -- */
-.top { display: flex; align-items: center; gap: 0.5rem 1.25rem; padding: 0.4rem 0.9rem; min-height: 3.5rem; background: var(--surface); border-bottom: 1px solid var(--border); z-index: 10; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; padding: 0.4rem 0.9rem; min-height: 3.5rem; background: var(--surface); border-bottom: 1px solid var(--border); z-index: 10; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-size: var(--lg); font-weight: 700; letter-spacing: -0.015em; color: var(--text); text-decoration: none; }
 .top nav { display: flex; gap: 0.15rem; }
 .top nav button { padding: 0.4rem 0.75rem; border-radius: var(--radius-sm); color: var(--text-2); font-weight: 500; white-space: nowrap; }
 .top nav button:hover { background: var(--surface-2); color: var(--text); }
 .projects { padding-right: 1rem; border-right: 1px solid var(--border); }
 .top nav button[aria-current] { color: var(--text); font-weight: 650; background: var(--wash); box-shadow: inset 0 -3px 0 var(--accent); }
-.top-end { margin-left: auto; display: flex; align-items: center; gap: 0.35rem; }
+/* It takes the room that is left, and its own width decides whether the search says what it is. */
+.top-end { flex: 1 1 11rem; container-type: inline-size; display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; }
 .find { display: flex; align-items: center; gap: 0.55rem; padding: 0.35rem 0.6rem 0.35rem 0.75rem; min-height: 2.4rem; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--muted); font-size: var(--sm); white-space: nowrap; }
 .find:hover { color: var(--text); background: var(--surface-2); }
 .icon-button { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-sm); color: var(--text-2); }
@@ -321,12 +322,11 @@ button.call:hover { background: var(--surface-3); }
 .chip .note { font-size: var(--xs); }
 
 /* -- narrower windows -- */
-@media (max-width: 1380px) {
+@container (max-width: 24.5rem) {
   .find span, .find kbd { display: none; }
   .find { border: 0; padding: 0; width: 2.5rem; justify-content: center; border-radius: var(--radius-sm); color: var(--text-2); }
 }
 @media (max-width: 1180px) {
-  .top { flex-wrap: wrap; }
   .body { grid-template-columns: minmax(0, 1fr) 22rem; }
 }
 @media (max-width: 860px) {
@@ -336,11 +336,13 @@ button.call:hover { background: var(--surface-3); }
   .brand span { display: none; }
   .top nav { overflow-x: auto; scrollbar-width: none; }
   .projects { border: 0; padding: 0; }
-  .top { flex-wrap: wrap; gap: 0.1rem 0.4rem; }
+  .top { gap: 0.1rem 0.4rem; }
   .projects { flex: 1; min-width: 0; }
   .projects button { padding: 0.4rem 0.6rem; }
   .views { order: 3; width: 100%; }
-  .top-end { gap: 0; }
+  .top-end { flex: none; container-type: normal; gap: 0; }
+  .find span, .find kbd { display: none; }
+  .find { border: 0; padding: 0; width: 2.5rem; justify-content: center; border-radius: var(--radius-sm); color: var(--text-2); }
   .wide-only { display: none; }
   .camera { grid-auto-flow: column; right: 0.6rem; top: 0.6rem; }
   .camera .icon-button { width: 2.3rem; }
