@@ -89,3 +89,22 @@ if __name__ == "__main__":
 def test_nested_functions(index):
     ix = index({"a.py": "def outer():\n    def inner(): pass\n    inner()\n"})
     assert ix.calls("outer") == {"outer.inner": (DIRECT, 0)}
+
+
+def test_an_attribute_has_the_type_of_the_parameter_it_was_set_from(index):
+    ix = index({"a.py": """
+class Ops:
+    def start(self): pass
+class Client:
+    def start(self): pass
+class Queue:
+    def __init__(self, ops: Ops, client: Client | None = None):
+        self.ops = ops
+        self.client = client or Client()
+    def launch(self):
+        self.ops.start()
+    def ask(self):
+        self.client.start()
+"""})
+    assert ix.calls("Queue.launch") == {"Ops.start": (0, 0)}
+    assert ix.calls("Queue.ask") == {"Client.start": (0, 0)}

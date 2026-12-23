@@ -21,6 +21,7 @@ from .model import (
     FileFacts,
     Func,
 )
+from .pointers import MOST, Places, fill_tables
 
 # A field name used by more kinds of table than this says too little to follow.
 MAX_TABLES = 4
@@ -83,10 +84,15 @@ class Resolver:
         self.includes: list[list[int]] = [[] for _ in files]
 
     def run(self) -> Graph:
+        fill_tables(self.graph.files)
         self.define()
         self.link_includes()
+        self.places = Places(self.graph.files, self.ids, self.c_function)
+        self.places.run()
         self.tables()
         self.messages()
+        self.through = {(self.ids[i][c.func], c.name) for i, f in enumerate(self.graph.files)
+                        for c in f.calls if c.kind == INDIRECT and c.to}
         for index, facts in enumerate(self.graph.files):
             resolve = getattr(self, f"resolve_{facts.lang}", self.resolve_plain)
             for call in facts.calls:
@@ -179,12 +185,23 @@ class Resolver:
                 if target is not None:
                     known = impls[assign.slot].get(target, "")
                     impls[assign.slot][target] = assign.table or known
-        called = {c.name for f in self.graph.files for c in f.calls if c.kind == INDIRECT}
+        called: dict[str, set[int]] = defaultdict(set)
+        for facts in self.graph.files:
+            for call in facts.calls:
+                if call.kind == INDIRECT and not call.to:
+                    called[call.name].add(call.args)
+        for name, counts in called.items():
+            found = self.fitting(self.places.at((".", name)), counts)
+            if found and name not in impls:
+                impls[name] = {}
+            if found and len(found) <= MOST:
+                impls[name].update({f: "" for f in found if f not in impls[name]})
         for name, targets in impls.items():
             tables = {t for t in targets.values() if t}
-            if name in called and len(tables) <= MAX_TABLES:
+            fit = self.fitting(targets, called.get(name, set()))
+            if fit and len(tables) <= MAX_TABLES:
                 slot = self.slot(INDIRECT, name)
-                self.graph.slots[slot].impls = sorted(targets)
+                self.graph.slots[slot].impls = sorted(fit)
                 self.graph.slots[slot].table = " or ".join(sorted(tables))
             else:
                 # Nothing here calls through this field, so whoever does is outside:
@@ -192,6 +209,11 @@ class Resolver:
                 for target, table in targets.items():
                     if table and not self.graph.funcs[target].entry:
                         self.graph.funcs[target].entry = f"{table}.{name}"
+
+    def fitting(self, funcs, counts: set[int]) -> set[int]:
+        """Those that take as many arguments as some call through the pointer gives."""
+        takes = self.graph.funcs
+        return {f for f in funcs if counts and (takes[f].takes < 0 or takes[f].takes in counts)}
 
     def messages(self) -> None:
         if self.message is None:
@@ -288,6 +310,8 @@ class Resolver:
         return self.pick(index, seen)
 
     def resolve_c(self, index: int, facts: FileFacts, call: Call):
+        if call.kind == INDIRECT and call.to:
+            return self.pointer(index, call)
         if call.kind == INDIRECT:
             slot = self.slot_ids.get((INDIRECT, call.name))
             if slot is not None:
@@ -295,10 +319,25 @@ class Resolver:
             return self.external(f"->{call.name}")
         if call.kind == REFERENCE and ("_" not in call.name or len(call.name) < 6):
             return None, REFERENCE  # as likely a variable as a function
+        if call.to[:1] == "=" and (self.ids[index][call.func], call.to[1:]) in self.through:
+            return None, REFERENCE  # the call through the variable says it better
         target, kind = self.c_lookup(index, call.name)
         if target is None and call.kind == DIRECT:
             return self.external(call.name)
         return target, kind
+
+    def pointer(self, index: int, call: Call):
+        """A call through a local, a parameter or an array."""
+        place = self.places.key(index, call.to)
+        if not isinstance(place, tuple):
+            return (place, DIRECT) if place is not None else self.external(call.name)
+        found = self.fitting(self.places.at(place), {call.args})
+        if not found:
+            return self.external(call.name)
+        slot = self.slot(INDIRECT, " ".join(map(str, place)))
+        self.graph.slots[slot].name = call.name
+        self.graph.slots[slot].impls = sorted(found)
+        return -1 - slot, INDIRECT
 
     # -- Python -------------------------------------------------------------
 

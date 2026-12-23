@@ -55,3 +55,12 @@ def test_layouts_of_nothing():
 def test_a_file_with_no_links_has_no_place_among_the_clusters():
     pos = layout.cluster(3, np.array([(0, 2)]), np.ones(1), np.zeros(3, int))
     assert np.isnan(pos[1]).all() and not np.isnan(pos[[0, 2]]).any()
+
+
+def test_a_short_function_that_many_call_and_that_calls_nothing_is_plumbing(index):
+    users = "".join(f"int u{i}(void){{ step(); return get(); }}\n" for i in range(12))
+    ix = index({"a.c": "int get(void){ return 1; }\nint deep(void){ return 2; }\n"
+                       "int step(void){ return deep(); }\n" + users})
+    dull = metrics.plumbing(ix.graph, [])
+    assert dull[ix.func("get")]
+    assert not dull[ix.func("step")] and not dull[ix.func("deep")]

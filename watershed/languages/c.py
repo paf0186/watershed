@@ -7,18 +7,31 @@ import re
 import tree_sitter_c
 
 from ..model import CLEANUP, INDIRECT, LOOP, Assign, Call
+from ..pointers import worth_keeping
 from .base import CLEANUP_LABEL, Ctx, Spec, Walker, text
 
 CALL_IN_MACRO = re.compile(rb"\b([A-Za-z_]\w*)\s*\(")
 NOT_CALLS = {"if", "while", "for", "switch", "sizeof", "typeof", "__typeof__", "defined",
              "return", "do", "__attribute__", "offsetof", "__builtin_offsetof"}
+# Typedefs of plain numbers, which hold no function.
+NUMBER = re.compile(r"(__)?[usbl]e?(8|16|32|64)|u?int\w*_t|bool|\w*(size|off|mode|time\w*|id|"
+                    r"flags|dev|pid|gfp|atomic|lock|sector)_t")
 # Macros that leave the function, so the arm holding one leaves too.
 LEAVING = {"GOTO", "RETURN", "RETURN_EXIT", "LBUG"}
 
 
 class CWalker(Walker):
+    def __init__(self, *args):
+        super().__init__(*args)
+        # Locals and parameters by function, and whether each may hold a function.
+        self.vars: dict[int, dict[str, bool]] = {}
+
     def visit(self, node, ctx):
         kind = node.type
+        if kind == "declaration":
+            self.declare(node, ctx)
+        elif kind == "return_statement" and node.named_children:
+            self.flow(f"R:{ctx.func}", node.named_children[0], ctx)
         if kind == "compound_statement":
             return self.block(node, ctx)
         if kind == "labeled_statement":
@@ -56,6 +69,7 @@ class CWalker(Walker):
         static = any(c.type == "storage_class_specifier" and c.text == b"static"
                      for c in node.children)
         inner = self.add_function(node, text(name), ctx, static=static)
+        self.parameters(declarator.child_by_field_name("parameters"), inner.func)
         body = node.child_by_field_name("body")
         return [(body, inner)] if body is not None else []
 
@@ -66,6 +80,10 @@ class CWalker(Walker):
         body = node.child_by_field_name("value")
         if body is not None:
             seen = set()
+            params = node.child_by_field_name("parameters")
+            whole = text(body).replace("\\\n", " ")
+            if params is not None and worth_keeping(whole):
+                self.facts.macros[name] = ([text(p) for p in params.named_children], whole)
             for match in CALL_IN_MACRO.finditer(body.text):
                 called = match[1].decode()
                 if called not in NOT_CALLS and called != name and called not in seen:
@@ -73,6 +91,77 @@ class CWalker(Walker):
                     line = body.start_point[0] + 1 + body.text.count(b"\n", 0, match.start())
                     self.facts.calls.append(Call(inner.func, called, line))
         return []
+
+    # -- places that hold function pointers ---------------------------------
+
+    def parameters(self, params, func: int) -> None:
+        names, known = [], self.vars.setdefault(func, {})
+        for param in params.named_children if params is not None else []:
+            if param.type == "parameter_declaration":
+                name, holds = self.variable(param, param.child_by_field_name("declarator"))
+                names.append(name)
+                if name:
+                    known[name] = holds
+        self.facts.params[func] = names
+        if names == [""] and text(params) == "(void)":
+            self.facts.params[func] = names = []
+        if params is not None and "..." not in text(params):
+            self.facts.funcs[func].takes = len(names)
+
+    def declare(self, node, ctx) -> None:
+        if not ctx.func:
+            return
+        known = self.vars.setdefault(ctx.func, {})
+        for child in node.children_by_field_name("declarator"):
+            inner = child.child_by_field_name("declarator") \
+                if child.type == "init_declarator" else child
+            name, holds = self.variable(node, inner)
+            if name:
+                known[name] = holds
+
+    @staticmethod
+    def variable(node, declarator) -> tuple[str, bool]:
+        """A declared name, and whether its type can be a pointer to a function."""
+        kind = node.child_by_field_name("type")
+        named = kind is not None and kind.type == "type_identifier" \
+            and not NUMBER.fullmatch(text(kind))
+        pointer = function = False
+        while declarator is not None and declarator.type != "identifier":
+            pointer |= declarator.type == "pointer_declarator"
+            function |= declarator.type == "function_declarator"
+            declarator = declarator.child_by_field_name("declarator") or next(
+                (c for c in declarator.named_children
+                 if "declarator" in c.type or c.type == "identifier"), None)
+        return text(declarator), function or (named and not pointer)
+
+    def places(self, node, ctx) -> list[str]:
+        """Where a value comes from, as pointers.py writes it."""
+        while node is not None and node.type in ("pointer_expression", "cast_expression",
+                                                 "parenthesized_expression",
+                                                 "subscript_expression"):
+            node = (node.child_by_field_name("argument") or node.child_by_field_name("value")
+                    or (node.named_children[0] if node.named_children else None))
+        if node is None:
+            return []
+        if node.type == "identifier":
+            name = text(node)
+            local = self.vars.get(ctx.func, {}).get(name)
+            if local is not None:
+                return [f"v:{ctx.func}:{name}"] if local else []
+            return [] if name.isupper() else [f"f:{name}"]
+        if node.type == "field_expression":
+            return ["." + text(node.child_by_field_name("field"))]
+        if node.type == "conditional_expression":
+            return [p for arm in ("consequence", "alternative")
+                    for p in self.places(node.child_by_field_name(arm), ctx)]
+        if node.type == "call_expression":
+            fn = node.child_by_field_name("function")
+            if fn is not None and fn.type == "identifier" and not text(fn).isupper():
+                return [f"r:{text(fn)}"]
+        return []
+
+    def flow(self, to: str, node, ctx) -> None:
+        self.facts.flows.extend((to, frm) for frm in self.places(node, ctx) if frm != to)
 
     # -- statements ---------------------------------------------------------
 
@@ -121,21 +210,46 @@ class CWalker(Walker):
     def call(self, node, ctx):
         fn = node.child_by_field_name("function")
         args = node.child_by_field_name("arguments")
+        while fn is not None and fn.type in ("parenthesized_expression", "pointer_expression",
+                                             "subscript_expression"):
+            fn = fn.child_by_field_name("argument") or (
+                fn.named_children[0] if fn.named_children else None)
         if fn is None:
             return None
+        given = [a for a in args.named_children if a.type != "comment"] if args else []
+        name = text(fn)
         if fn.type == "field_expression":
             field = fn.child_by_field_name("field")
             self.add_call(node, ctx, text(field), text(fn.child_by_field_name("argument")),
                           INDIRECT)
-        elif fn.type == "identifier" and text(fn) not in NOT_CALLS:
-            name = text(fn)
+            self.facts.calls[-1].args = len(given)
+        elif fn.type == "identifier" and name not in NOT_CALLS:
             handler = self.options.get("handler_macro")
+            if self.in_table(node, ctx):
+                self.facts.uses.append((name, [text(a) for a in given], self.table,
+                                        node.start_point[0] + 1))
             if handler and handler.fullmatch(name) and args is not None:
                 self.handler(node, args)
                 return []
-            self.add_call(node, ctx, name)
-        self.references(args, ctx, text(fn))
+            if name in self.vars.get(ctx.func, {}) or fn.parent != node:
+                self.add_call(node, ctx, name, kind=INDIRECT)
+                self.facts.calls[-1].to = next(iter(self.places(fn, ctx)), "")
+                self.facts.calls[-1].args = len(given)
+            else:
+                self.add_call(node, ctx, name)
+                if name == "RETURN" and given:
+                    self.flow(f"R:{ctx.func}", given[0], ctx)
+                for i, arg in enumerate(given):
+                    self.flow(f"a:{name}:{i}", arg, ctx)
+        self.references(args, ctx, name)
         return None
+
+    @staticmethod
+    def in_table(node, ctx) -> bool:
+        """A macro used as an entry of a table, or on its own outside any function."""
+        parent = node.parent
+        return parent is not None and (parent.type in ("initializer_list", "initializer_pair")
+                                       or not ctx.func)
 
     def handler(self, node, args) -> None:
         """`TGT_OST_HDL(flags, OST_READ, tgt_brw_read)`: which function serves a message."""
@@ -168,6 +282,22 @@ class CWalker(Walker):
         kind = declaration.child_by_field_name("type") if declaration is not None else None
         name = kind.child_by_field_name("name") if kind is not None else None
         self.table = text(name) if name is not None else text(kind).split("{")[0].strip()
+        value, (name, holds) = node.child_by_field_name("value"), self.variable(
+            declaration, node.child_by_field_name("declarator"))
+        if value is None or not name:
+            return None
+        to = f"v:{ctx.func}:{name}" if ctx.func else f"f:{name}"
+        if value.type == "initializer_list":  # an array of functions
+            for item in value.named_children:
+                if item.type == "identifier":
+                    self.flow(to, item, ctx)
+                elif item.type == "initializer_pair" and item.child_by_field_name(
+                        "designator").type == "subscript_designator":
+                    self.flow(to, item.child_by_field_name("value"), ctx)
+        elif holds:
+            self.flow(to, value, ctx)
+            if ctx.func:
+                self.reference(value, ctx, f"={name}")
         return None
 
     table = ""
@@ -175,6 +305,9 @@ class CWalker(Walker):
     def pair(self, node, ctx):
         designator = node.child_by_field_name("designator")
         value = self.function_value(node.child_by_field_name("value"))
+        if designator is not None and designator.type == "field_designator":
+            self.flow("." + text(designator.named_children[0]),
+                      node.child_by_field_name("value"), ctx)
         if value is not None and designator is not None:
             if designator.type == "field_designator":
                 self.facts.assigns.append(
@@ -187,6 +320,10 @@ class CWalker(Walker):
     def assignment(self, node, ctx):
         left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
         value = self.function_value(right)
+        for to in self.places(left, ctx)[:1]:
+            self.flow(to, right, ctx)
+            if to[0] == "v":
+                self.reference(right, ctx, "=" + to.split(":")[2])
         if left is not None and left.type == "field_expression" and value is not None:
             self.facts.assigns.append(
                 Assign(text(left.child_by_field_name("field")), text(value), "",

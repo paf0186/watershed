@@ -1,4 +1,5 @@
 name = "Lustre"
+order = 1
 description = "A parallel filesystem for Linux: kernel client, metadata and object servers, networking, and tools"
 repo = "https://github.com/lustre/lustre-release.git"
 branch = "master"
@@ -83,4 +84,85 @@ case_handlers = ["ldlm_callback_handler", "seq_handler"]
 senders = [
   "lustre/osc/*", "lustre/mdc/*", "lustre/osp/*", "lustre/mgc/*", "lustre/ldlm/*", "lustre/ptlrpc/*",
   "lustre/fid/*", "lustre/fld/*", "lustre/lmv/*", "lustre/quota/*", "lustre/lfsck/*",
+]
+
+# Guided tours. Each step is checked against the call graph when the project is
+# built: calls must lead from one to the next, or the step says `jump = true`
+# and the text says how control gets there.
+
+[[tour]]
+id = "write"
+title = "A write, from the application to the disk"
+about = "What happens to one write() on a client: into the page cache, over the network in bulk, and onto a server's disk."
+step = [
+  { at = "lustre/llite/file.c:ll_file_write_iter", say = "The kernel calls this for every write() on a Lustre file. It is an entry in the file operations table that Lustre gives the kernel." },
+  { at = "lustre/llite/file.c:ll_file_io_generic", say = "Reads and writes share this path. It chooses between buffered and direct I/O, and starts again when the file's layout changed under it." },
+  { at = "lustre/obdclass/cl_io.c:cl_io_loop", say = "The client I/O engine. It cuts the write at stripe boundaries and runs each piece through the same steps: lock, start, end, unlock." },
+  { at = "lustre/llite/vvp_io.c:vvp_io_write_start", say = "The top layer's start step, reached through a table of operations. It copies the application's data into the page cache." },
+  { at = "lustre/llite/vvp_io.c:vvp_io_write_commit", say = "The dirty pages are now handed down, from the part that knows about files to the part that knows about servers." },
+  { at = "lustre/osc/osc_io.c:osc_io_commit_async", say = "OSC is the client's side of one object server target. From here on there is one stripe and one server." },
+  { at = "lustre/osc/osc_cache.c:osc_queue_async_io", say = "The page joins an extent, a run of dirty pages that will travel together. The write() can return now: the rest happens later." },
+  { at = "lustre/osc/osc_cache.c:osc_check_rpcs", jump = true, say = "Later, when there are enough dirty pages, or someone needs them written, this looks for extents that are ready to go." },
+  { at = "lustre/osc/osc_request.c:osc_build_rpc", say = "Extents become one request, of up to several megabytes." },
+  { at = "lustre/osc/osc_request.c:osc_brw_prep_request", say = "The OST_WRITE request is filled in: which object, which byte ranges, checksums, and a description of the memory to send." },
+  { at = "lustre/ptlrpc/niobuf.c:ptl_send_rpc", jump = true, say = "A ptlrpcd thread picks the request up and sends it. Only the description goes now. The server will fetch the data itself." },
+  { at = "lnet/lnet/lib-move.c:LNetPut", say = "Into the network layer, which picks an interface and a route, and hands the message to the driver for TCP or InfiniBand." },
+  { at = "lustre/target/tgt_handler.c:tgt_request_handle", jump = true, say = "On the server, a service thread takes the request off its queue and looks its number up in a table of handlers." },
+  { at = "lustre/target/tgt_handler.c:tgt_brw_write", say = "The handler for OST_WRITE. It prepares pages, pulls the data from the client's memory in bulk, and checks the checksum." },
+  { at = "lustre/ofd/ofd_io.c:ofd_commitrw_write", say = "The object server's part of the write. It opens a transaction, writes, and updates the object's times and owner." },
+  { at = "lustre/osd-ldiskfs/osd_io.c:osd_write_commit", say = "The storage backend for ldiskfs. ZFS has its own version of this function, and the layers above do not know which one runs." },
+  { at = "lustre/osd-ldiskfs/osd_io.c:osd_do_bio", say = "And here the data goes to the kernel's block layer, and to the disk." },
+]
+
+[[tour]]
+id = "open"
+title = "Opening a file: one lock request does it all"
+about = "Lustre asks for a lock and says what it wants it for. The metadata server does the open and answers with the lock, in one round trip."
+step = [
+  { at = "lustre/llite/namei.c:ll_atomic_open", say = "The kernel wants to look up a name and open it in one go. Lustre can do that in one request, so it takes the offer." },
+  { at = "lustre/llite/namei.c:ll_lookup_it", say = "It packs the intent: open this name, create it if asked, with these flags." },
+  { at = "lustre/lmv/lmv_intent.c:lmv_intent_lock", say = "LMV knows which of the metadata servers holds this directory, and passes the request to that one." },
+  { at = "lustre/mdc/mdc_locks.c:mdc_enqueue_base", say = "MDC is the client's side of one metadata server. It builds a lock request with the intent inside." },
+  { at = "lustre/ldlm/ldlm_request.c:ldlm_cli_enqueue", say = "The lock manager's client half. A lock in Lustre is always asked for here, whatever it protects." },
+  { at = "lustre/target/tgt_handler.c:tgt_enqueue", say = "The LDLM_ENQUEUE request arrives at the server. This arrow crosses the network." },
+  { at = "lustre/ldlm/ldlm_lock.c:ldlm_lock_enqueue", say = "The server half of the lock manager. It sees that there is an intent, and asks the owner of this lock space what to do." },
+  { at = "lustre/mdt/mdt_handler.c:mdt_intent_policy", say = "The metadata server's answer: do the work that the intent describes, then decide on the lock." },
+  { at = "lustre/mdt/mdt_open.c:mdt_reint_open", say = "The open itself. It finds the name, creates the file if needed, and checks permissions." },
+  { at = "lustre/mdd/mdd_dir.c:mdd_create", say = "For a new file, the layer below makes the object and the directory entry in one transaction." },
+]
+
+[[tour]]
+id = "callback"
+title = "Two clients want the same file"
+about = "How a lock comes back: the server asks the holder to let go, the holder writes out what it cached, and the next in line gets its turn."
+step = [
+  { at = "lustre/ldlm/ldlm_lockd.c:ldlm_handle_enqueue", say = "A second client asks for a lock that conflicts with one the first client holds." },
+  { at = "lustre/ldlm/ldlm_extent.c:ldlm_process_extent_lock", say = "For file data, a lock covers a range of bytes. This finds the locks that overlap and cannot be shared." },
+  { at = "lustre/ldlm/ldlm_lock.c:ldlm_run_ast_work", jump = true, say = "It returns with a list of holders to notify. Its caller works through the list." },
+  { at = "lustre/ldlm/ldlm_lockd.c:ldlm_server_blocking_ast", say = "One message to each holder: someone else needs this lock." },
+  { at = "lustre/ldlm/ldlm_lockd.c:ldlm_callback_handler", say = "On the first client, a request arrives from the server. Clients listen too, for exactly this." },
+  { at = "lustre/ldlm/ldlm_lockd.c:ldlm_handle_bl_callback", jump = true, say = "A separate thread does the work, so that the listener is free for the next message." },
+  { at = "lustre/osc/osc_lock.c:osc_ldlm_blocking_ast", say = "Whoever took the lock said what to do when it must go. For file data, that is this function." },
+  { at = "lustre/osc/osc_lock.c:osc_lock_flush", say = "Dirty pages under the lock are written to the server first. This is why another client then sees them." },
+  { at = "lustre/osc/osc_cache.c:osc_cache_writeback_range", say = "It writes and waits, and drops the cached pages if the lock is going away altogether." },
+  { at = "lustre/ldlm/ldlm_request.c:ldlm_cli_cancel", jump = true, say = "With nothing left to protect, the client gives the lock back." },
+  { at = "lustre/ldlm/ldlm_lockd.c:ldlm_request_cancel", say = "The server hears of it." },
+  { at = "lustre/ldlm/ldlm_lock.c:ldlm_reprocess_all", say = "And looks at who was waiting. The second client gets its lock." },
+]
+
+[[tour]]
+id = "recovery"
+title = "A server restarts, and nothing is lost"
+about = "Clients keep every request the server has not yet written to disk. When it comes back, they send them again, in the same order."
+step = [
+  { at = "lustre/ptlrpc/client.c:ptlrpc_expire_one_request", say = "A request got no answer in time. That may be the network, or a server that died." },
+  { at = "lustre/ptlrpc/import.c:ptlrpc_fail_import", say = "The connection to that server is marked as broken. New requests wait." },
+  { at = "lustre/ptlrpc/import.c:ptlrpc_connect_import_locked", jump = true, say = "The pinger thread, which looks at every connection now and then, tries again, at another address if there is one." },
+  { at = "lustre/ldlm/ldlm_lib.c:target_handle_connect", jump = true, say = "The restarted server recognises the client from a file on its disk, and says that it is recovering." },
+  { at = "lustre/ptlrpc/import.c:ptlrpc_connect_interpret", jump = true, say = "The client reads the answer. It learns which of its requests reached the disk before the crash." },
+  { at = "lustre/ptlrpc/import.c:ptlrpc_import_recovery_state_machine", say = "A connection goes through fixed states: replay the requests, replay the locks, wait, and then full." },
+  { at = "lustre/ptlrpc/recover.c:ptlrpc_replay_next", say = "The oldest request that did not reach the disk goes first." },
+  { at = "lustre/ptlrpc/client.c:ptlrpc_replay_req", say = "It is sent again, with the transaction number that it had the first time." },
+  { at = "lustre/ldlm/ldlm_lib.c:target_queue_recovery_request", jump = true, say = "The server collects these from all clients, and sorts them by transaction number." },
+  { at = "lustre/ldlm/ldlm_lib.c:target_recovery_thread", jump = true, say = "One thread carries them out in the original order. When every client is done, or time is up, new requests are let in." },
 ]

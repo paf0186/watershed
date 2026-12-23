@@ -151,6 +151,12 @@ class PythonWalker(Walker):
                 kind = recv  # Thing.load(...) usually returns a Thing
         elif right is not None and right.type == "identifier":
             self.reference(right, ctx)
+            # self.ops = ops, where the parameter says what it is
+            kind = self.facts.types.get(f"{ctx.func}:{text(right)}", "")
+        elif right is not None and right.type == "boolean_operator":
+            # self.client = client or Client()
+            first = right.child_by_field_name("left")
+            kind = self.facts.types.get(f"{ctx.func}:{text(first)}", "")
         if kind and left is not None:
             self.set_type(text(left), kind, ctx)
 

@@ -1,4 +1,5 @@
 name = "LLM tools"
+order = 3
 description = "Command-line tools that let people and agents work with Gerrit, JIRA, CI and crash dumps"
 repo = "https://github.com/lustre-tools/llm_code_and_review_tools.git"
 branch = "main"
@@ -64,3 +65,44 @@ about = "Output, errors, config and telemetry that every tool uses"
 label = "Skills, docs and install"
 neutral = true
 paths = ["*"]
+
+# Guided tours. Each step is checked against the call graph when the project is
+# built: calls must lead from one to the next, or the step says `jump = true`
+# and the text says how control gets there.
+
+[[tour]]
+id = "comments"
+title = "gerrit comments: what reviewers said, as data"
+about = "How the review on a web page becomes a short list that an agent can work through."
+step = [
+  { at = "gerrit_cli/gerrit_cli/commands/comments.py:cmd_extract", say = "The command. Most of it is about leaving things out: resolved threads, bots, old messages." },
+  { at = "gerrit_cli/gerrit_cli/extractor.py:CommentExtractor.extract_from_url", jump = true, say = "It takes the change number from whatever form of link you gave it." },
+  { at = "gerrit_cli/gerrit_cli/extractor.py:CommentExtractor.extract_from_change", say = "Three requests: the change, its comments, and its messages." },
+  { at = "gerrit_cli/gerrit_cli/client.py:GerritCommentsClient.get_comments", say = "Gerrit's web API, with the lines of code around each comment." },
+  { at = "gerrit_cli/gerrit_cli/extractor.py:CommentExtractor._organize_into_threads", jump = true, say = "Gerrit returns single comments that name the one they answer. This puts the conversations back together." },
+]
+
+[[tour]]
+id = "review"
+title = "lreview run: an AI review of a patch"
+about = "Fetch the patches, give each its own checkout, run a reviewer in it, and check what comes back."
+step = [
+  { at = "lreview/lreview/cli.py:cmd_run", say = "Work out which patches to review, with which model and how much effort." },
+  { at = "lreview/lreview/runner.py:run_batch", say = "Several reviews can run side by side. If you interrupt it, what is finished is kept." },
+  { at = "lreview/lreview/runner.py:prepare_worktree", say = "Each patch gets its own checkout, so that reviewers can look around without getting in each other's way." },
+  { at = "lreview/lreview/runner.py:_review_and_cleanup", jump = true, say = "Then, in a pool of threads, one review from start to end." },
+  { at = "lreview/lreview/runner.py:_run_review", say = "Put together the prompt, the environment and the command line." },
+  { at = "lreview/lreview/runner.py:build_agent_cmd", say = "The same instructions go to every kind of agent. Each has its own way to be started." },
+  { at = "lreview/lreview/runner.py:_run_agent", jump = true, say = "Run it, with a limit on time and on silence, and stop everything it started when it is over." },
+  { at = "lreview/lreview/runner.py:_validate", jump = true, say = "If asked, findings are then tried out on test machines, to see which ones hold up." },
+]
+
+[[tour]]
+id = "issue"
+title = "jira get: one ticket, trimmed for reading"
+about = "The smallest of the tools, and the pattern the others follow: parse, ask, trim, print as JSON."
+step = [
+  { at = "jira_tool/jira_tool/cli.py:main", say = "Set up the command line, and find out which server to talk to." },
+  { at = "jira_tool/jira_tool/client.py:JiraClient.get_issue", jump = true, say = "The get command asks for one issue, and only for the fields it will show." },
+  { at = "jira_tool/jira_tool/client.py:JiraClient._request", say = "Every request goes through here. It retries when the server is busy, and turns failures into clear messages." },
+]

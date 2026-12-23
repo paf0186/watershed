@@ -114,18 +114,29 @@ def relief(h: np.ndarray, sample: np.ndarray, linked: np.ndarray) -> np.ndarray:
     return out
 
 
+SHORT, POPULAR = 12, 10  # lines, and callers, of what counts as an accessor
+
+
 def plumbing(graph: Graph, patterns: list[str]) -> list[bool]:
     """Functions that say nothing about where control goes: logging, assertions, locks.
 
-    Those the project names, and any called from over 4% of all files, which is what
-    such helpers have in common.
+    Those the project names, any called from over 4% of all files, and short ones that
+    many call and that call nothing in turn, such as accessors.
     """
     named = re.compile("|".join(f"(?:{p})" for p in patterns)) if patterns else None
-    callers = defaultdict(set)
+    files, callers, callees = defaultdict(set), defaultdict(set), defaultdict(set)
     for caller, target, *_ in graph.sites:
         if target >= 0:
-            callers[target].add(graph.func_file[caller])
+            files[target].add(graph.func_file[caller])
+            callers[target].add(caller)
+            callees[caller].add(target)
     coded = len({graph.func_file[c] for c, *_ in graph.sites}) or 1
     limit = max(25, 0.04 * coded)
-    return [bool(named and named.fullmatch(f.name)) or len(callers[i]) > limit
+    dull = [bool(named and named.fullmatch(f.name)) or len(files[i]) > limit
             for i, f in enumerate(graph.funcs)]
+    small = [i for i, f in enumerate(graph.funcs)
+             if f.end - f.start < SHORT and len(callers[i]) >= POPULAR]
+    for _ in range(2):  # twice, for accessors that use another accessor
+        for i in small:
+            dull[i] = dull[i] or all(dull[t] for t in callees[i])
+    return dull

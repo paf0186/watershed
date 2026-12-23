@@ -66,6 +66,7 @@ class Project:
     subsystems: list[Subsystem] = field(default_factory=list)
     message: Message | None = None
     tours: list[Tour] = field(default_factory=list)
+    order: int = 100  # where it stands among the projects, lowest first
     history: bool = True
     people: dict[str, str] = field(default_factory=dict)  # a name in git -> who it is
 
@@ -97,12 +98,13 @@ def load(file: Path) -> Project:
         raise ConfigError(f"{file}: {err}") from err
     where = file.name
     _known(raw, {"name", "description", "repo", "path", "branch", "web", "exclude", "tests",
-                 "plumbing", "subsystem", "message", "tour", "history", "people"}, where)
+                 "plumbing", "subsystem", "message", "tour", "history", "people",
+                 "order"}, where)
     if not raw.get("repo") and not raw.get("path"):
         raise ConfigError(f"{where}: needs `repo` (a git URL) or `path` (a local checkout)")
     project = Project(id=file.stem, name=raw.get("name", file.stem))
     for key in ("description", "repo", "path", "branch", "web", "exclude", "tests", "plumbing",
-                "history", "people"):
+                "history", "people", "order"):
         if key in raw:
             setattr(project, key, raw[key])
     for sub in raw.get("subsystem", []):
@@ -133,4 +135,5 @@ def load_all(names: list[str] | None = None) -> list[Project]:
     if missing:
         raise ConfigError(f"no project file for {', '.join(missing)} "
                           f"(have: {', '.join(files) or 'none'})")
-    return [load(files[n]) for n in names or files]
+    return sorted((load(files[n]) for n in names or files),
+                  key=lambda p: (p.order, p.name.lower()))

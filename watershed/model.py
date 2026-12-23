@@ -34,6 +34,7 @@ class Func:
     branches: int = 0
     owner: str = ""  # enclosing class, impl or outer function
     entry: str = ""  # how it is entered from outside, when the text says so
+    takes: int = -1  # number of parameters, -1 when not known or variable
 
     @property
     def qualname(self) -> str:
@@ -49,7 +50,8 @@ class Call:
     ctrl: int = 0  # line of the nearest enclosing if/for/case, 0 when none
     kind: int = DIRECT
     recv: str = ""  # receiver text for a.b() -> "a"
-    to: str = ""  # for a REFERENCE, the function it was passed to
+    to: str = ""  # for a REFERENCE, the function it was passed to, or `=` and a variable
+    args: int = -1  # for an INDIRECT one, how many arguments
 
 
 @dataclass(slots=True)
@@ -79,3 +81,8 @@ class FileFacts:
     # tokens: (func, message name, line, is a case label), for config [[message]]
     commands: list[str] = field(default_factory=list)  # functions a CLI dispatches to
     handlers: list[tuple[str, str, int]] = field(default_factory=list)  # message, func, line
+    # For function pointers in C; pointers.py says how places are written.
+    flows: list[tuple[str, str]] = field(default_factory=list)  # to, from
+    params: dict[int, list[str]] = field(default_factory=dict)
+    macros: dict[str, tuple[list[str], str]] = field(default_factory=dict)
+    uses: list[tuple[str, list[str], str, int]] = field(default_factory=list)

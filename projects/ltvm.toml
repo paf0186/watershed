@@ -1,4 +1,5 @@
 name = "ltvm"
+order = 2
 description = "Builds and runs QEMU virtual machines for developing and testing Lustre"
 repo = "https://github.com/lustre-tools/lustre-test-vms.git"
 branch = "master"
@@ -69,3 +70,64 @@ about = "Creating, starting, stopping and watching a QEMU machine"
 label = "Targets and docs"
 neutral = true
 paths = ["*"]
+
+# Guided tours. Each step is checked against the call graph when the project is
+# built: calls must lead from one to the next, or the step says `jump = true`
+# and the text says how control gets there.
+
+[[tour]]
+id = "create"
+title = "ltvm create: from a name to a machine you can ssh to"
+about = "What runs between typing the command and a booted virtual machine."
+step = [
+  { at = "ltvm:main", say = "Every command starts here. It builds the parser, checks for an update, and calls the function for the subcommand." },
+  { at = "ltvm_pkg/vm_commands.py:_cmd_create", jump = true, say = "The parser has stored which function to call. This one checks every option before it makes anything, so a mistake costs nothing." },
+  { at = "ltvm_pkg/vm_commands.py:_allocate_and_persist_vm", say = "It picks a free address, makes the disks and writes the machine's record. From here on, a failure has something to undo." },
+  { at = "ltvm_pkg/vm_commands.py:_launch_and_wait", jump = true, say = "Then the same command starts it, waits for it, and checks that it came up as asked." },
+  { at = "ltvm_pkg/qemu_run.py:launch_together", say = "Starts are taken one at a time on the host, so that two of them cannot both take the last of the memory." },
+  { at = "ltvm_pkg/qemu_run.py:_memory_shortfall", say = "Is there room? If not, this says how much is missing, and the start waits or gives up." },
+  { at = "ltvm_pkg/mem_pool.py:plan", say = "The model behind that answer. It counts what running machines hold now and how much they may still grow." },
+  { at = "ltvm_pkg/qemu_run.py:_start_qemu", jump = true, say = "There is room. This puts QEMU's command line together and starts it." },
+  { at = "ltvm_pkg/vm_net.py:provision_vm_ssh", jump = true, say = "Back in the caller: wait until the guest answers on ssh, then register its name and your key." },
+]
+
+[[tour]]
+id = "deploy"
+title = "ltvm deploy-lustre: your tree, running in a VM"
+about = "Build only when something changed, copy only what is needed, then mount."
+step = [
+  { at = "ltvm_pkg/cli/deploy.py:cmd_deploy", say = "It looks up which system and kernel the machine runs, because modules built for another kernel will not load." },
+  { at = "ltvm_pkg/cli/deploy.py:staging_is_fresh", say = "Has any source changed since the last build for this kernel? If not, the build is skipped." },
+  { at = "ltvm_pkg/lustre_build.py:build_lustre", jump = true, say = "If so, a child ltvm process builds the tree." },
+  { at = "ltvm_pkg/lustre_build.py:_build_in_container", say = "The compile runs in a container with the target system's compiler and headers, whatever the host is." },
+  { at = "ltvm_pkg/deploy.py:deploy_to_vm", jump = true, say = "Back in the deploy. One deploy at a time may write to a machine, and a second one is refused at once." },
+  { at = "ltvm_pkg/deploy.py:_stream_tree", say = "The result goes over ssh as one compressed stream. It is given up only when it makes no progress." },
+  { at = "ltvm_pkg/deploy.py:lustre_mount_vm", jump = true, say = "With --mount, Lustre's own script formats the test disks and mounts the filesystem." },
+]
+
+[[tour]]
+id = "queue"
+title = "ltvm suite queue: many tests on many machines"
+about = "How a list of test suites becomes jobs, and jobs find machines."
+step = [
+  { at = "ltvm_pkg/suite_queue.py:cmd_suite_queue", say = "Read the options, or the saved state of a queue that is being resumed." },
+  { at = "ltvm_pkg/suite_plan.py:plan", say = "Each suite is cut into jobs of a chosen length, using how long every subtest took before." },
+  { at = "ltvm_pkg/suite_queue.py:Queue.run", jump = true, say = "The main loop. It hands out work while there are jobs and room on the host." },
+  { at = "ltvm_pkg/suite_queue.py:Queue.worker", say = "One thread for each machine. It makes the machine, runs one job after another on it, and destroys it." },
+  { at = "ltvm_pkg/suite_queue.py:Queue.launch", say = "Start the next job on this machine." },
+  { at = "ltvm_pkg/suite_run.py:start", say = "A script is copied into the guest and started there on its own, so that a lost connection does not stop the test." },
+  { at = "ltvm_pkg/suite_queue.py:Queue.follow", jump = true, say = "The worker follows the job. It notices a crash, a hang or a machine that stopped answering." },
+  { at = "ltvm_pkg/suite_run.py:collect", jump = true, say = "When it ends, results come back from the guest, and their durations feed the next plan." },
+]
+
+[[tour]]
+id = "kernel"
+title = "ltvm build kernel: Lustre's patches on a distribution's kernel"
+about = "From the kernel's source package to a kernel that a machine can boot."
+step = [
+  { at = "ltvm_pkg/cli/build.py:cmd_build_kernel", say = "Check that the Lustre tree and the target go together before spending minutes on a build." },
+  { at = "ltvm_pkg/kernel_build.py:build_kernel", jump = true, say = "The command finds this one by name. There are four kinds of source: a RHEL source package, a Debian one, SUSE's tree, or a release from kernel.org." },
+  { at = "ltvm_pkg/kernel_build.py:_build_kernel_srpm", say = "For RHEL and its relatives. If no input changed since the last build, this returns at once." },
+  { at = "ltvm_pkg/kernel_build.py:_run_kernel_podman", say = "The build runs in a container, with a share of the host's processors and memory." },
+  { at = "ltvm_pkg/build_budget.py:Slot.run", jump = true, say = "All builds on the host share one budget. One that runs out of memory is tried again with fewer jobs." },
+]
