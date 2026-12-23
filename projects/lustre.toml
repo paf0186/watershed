@@ -4,7 +4,7 @@ repo = "https://github.com/lustre/lustre-release.git"
 branch = "master"
 web = "https://github.com/lustre/lustre-release/blob/{commit}/{path}"
 exclude = ["ldiskfs/kernel_patches/", "lustre/kernel_patches/", "lustre/tests/*.tgz"]
-tests = ["lustre/tests/", "lustre/kunit/", "rustreapi/*/tests/", "contrib/git-hooks/tests/"]
+tests = ["lustre/tests/", "lustre/kunit/", "rustreapi/*/tests/*", "contrib/git-hooks/tests/"]
 
 # Everywhere, and never the point: shown only when asked for.
 plumbing = [

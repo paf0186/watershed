@@ -9,45 +9,62 @@ from __future__ import annotations
 import numpy as np
 
 
+def nearest(count: int, pairs: np.ndarray, weights: np.ndarray, keep: int = 9):
+    """Each file's strongest links, with hubs scaled down so that they do not pull it all in.
+
+    A header that all of the code uses says little about which files belong together.
+    """
+    a, b = pairs[:, 0], pairs[:, 1]
+    degree = np.maximum(1e-9, np.bincount(np.r_[a, b], np.r_[weights, weights], count))
+    pull = weights / np.sqrt(degree[a] * degree[b])
+    best = np.zeros(len(pull), dtype=bool)
+    for end in (a, b):
+        order = np.lexsort((-pull, end))
+        first = np.searchsorted(end[order], end[order])
+        best[order[np.arange(len(order)) - first < keep]] = True
+    return a[best], b[best], pull[best] / pull[best].max()
+
+
 def cluster(count: int, pairs: np.ndarray, weights: np.ndarray, groups: np.ndarray,
-            steps: int = 420, seed: int = 7) -> np.ndarray:
+            steps: int = 380, seed: int = 7) -> np.ndarray:
     """Attraction along links, repulsion from random others, as in LargeVis and UMAP.
 
-    Sampling keeps a step linear in the number of files.  Files start near their
-    subsystem's corner of a sphere, which settles faster and keeps runs alike.
+    Sampling keeps a step linear in the number of files.  Files start near their subsystem's
+    corner of a sphere, which settles faster and keeps runs alike.  The result fits in a sphere
+    of radius 1, evenly filled.  A file with no links has no place in it, and gets NaN.
     """
+    place = np.full((count, 3), np.nan)
+    if not len(pairs):
+        return place
+    used, ends = np.unique(pairs, return_inverse=True)
+    a, b, pull = nearest(len(used), ends.reshape(-1, 2), weights)
+    n, groups = len(used), groups[used]
     rng = np.random.default_rng(seed)
-    kinds = int(groups.max()) + 1 if count else 1
+    kinds = int(groups.max()) + 1
     k = np.arange(kinds) + 0.5
     phi, theta = np.arccos(1 - 2 * k / kinds), np.pi * (1 + 5 ** 0.5) * k
     centres = np.c_[np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)]
-    pos = centres[groups] * 6 + rng.normal(scale=1.6, size=(count, 3))
-    if len(pairs):
-        a, b = pairs[:, 0], pairs[:, 1]
-        pull = weights / weights.max()
-        degree = np.maximum(1.0, np.bincount(np.r_[a, b], np.r_[pull, pull], count))
-        # A hub's many links would otherwise drag everything onto it.
-        pull = pull / np.sqrt(np.minimum(degree[a], degree[b]))
+    pos = centres[groups] * 5 + rng.normal(scale=2.0, size=(n, 3))
+    pull = 0.35 + 0.65 * pull ** 0.5
     for step in range(steps):
-        rate = 0.9 * (1 - step / steps) + 0.02
-        move = np.zeros_like(pos)
-        if len(pairs):
-            delta = pos[b] - pos[a]
-            force = delta * (pull / (1 + 0.02 * (delta ** 2).sum(1)))[:, None] * 0.7
-            np.add.at(move, a, force)
-            np.add.at(move, b, -force)
-        for _ in range(6):
-            other = rng.permutation(count)
+        rate = (1 - step / steps) + 0.02
+        delta = pos[b] - pos[a]
+        force = delta * (pull / (1 + 0.12 * (delta ** 2).sum(1)))[:, None] * 0.45
+        move = np.c_[[np.bincount(a, force[:, i], n) - np.bincount(b, force[:, i], n)
+                      for i in range(3)]].T
+        for _ in range(7):
+            other = rng.permutation(n)
             delta = pos - pos[other]
             near = (delta ** 2).sum(1)
-            move += delta * (1.1 / (0.6 + near))[:, None]
-        move -= pos * 0.006  # keeps unlinked files from drifting off
+            move += delta * (0.9 / (0.5 + near))[:, None]
+        move -= pos * 0.004  # keeps small islands from drifting off
         length = np.linalg.norm(move, axis=1, keepdims=True)
         pos += move * np.minimum(1, 1.4 / np.maximum(length, 1e-9)) * rate
-    pos -= np.median(pos, axis=0) if count else 0
-    reach = np.percentile(np.linalg.norm(pos, axis=1), 97) if count else 1
-    pos /= max(reach, 1e-9)
-    # Stragglers come in to the edge, so that the camera can frame the whole.
-    far = np.linalg.norm(pos, axis=1, keepdims=True)
-    near = np.maximum(far, 1)
-    return pos / near * (1 + 0.15 * np.tanh(near - 1))
+    pos -= np.median(pos, axis=0)
+    # Even out the density: the middle spreads and stragglers come in, directions stay.
+    far = np.linalg.norm(pos, axis=1)
+    rank = np.empty(n)
+    rank[np.argsort(far)] = (np.arange(n) + 1) / n
+    even = 0.3 * np.minimum(1, far / max(np.percentile(far, 97), 1e-9)) + 0.7 * np.cbrt(rank)
+    place[used] = pos * (even / np.maximum(far, 1e-9))[:, None]
+    return place

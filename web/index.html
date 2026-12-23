@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>watershed</title>
+    <meta name="description" content="See how a codebase flows: files, sizes and calls, drawn so that calls run downhill." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script>
+      // Before the first paint, so that a dark page does not flash white.
+      try {
+        var t = localStorage.getItem("watershed-theme") || "auto";
+        var d = t === "dark" || t === "contrast" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = t === "contrast" ? t : d ? "dark" : "light";
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

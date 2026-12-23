@@ -42,11 +42,16 @@ def test_linked_files_end_up_nearer_and_runs_agree():
     linked = np.linalg.norm(pos[pairs[:, 0]] - pos[pairs[:, 1]], axis=1).mean()
     rolled = np.linalg.norm(pos - np.roll(pos, 7, axis=0), axis=1).mean()
     assert linked < rolled * 0.6
-    assert np.abs(pos).max() <= 1.2
+    assert np.linalg.norm(pos, axis=1).max() <= 1
     assert np.array_equal(pos, layout.cluster(*args))
 
 
 def test_layouts_of_nothing():
     assert metrics.levels(3, {})[1] == 0
     alone = layout.cluster(1, np.zeros((0, 2), int), np.zeros(0), np.zeros(1, int))
-    assert alone.shape == (1, 3)
+    assert np.isnan(alone).all()
+
+
+def test_a_file_with_no_links_has_no_place_among_the_clusters():
+    pos = layout.cluster(3, np.array([(0, 2)]), np.ones(1), np.zeros(3, int))
+    assert np.isnan(pos[1]).all() and not np.isnan(pos[[0, 2]]).any()

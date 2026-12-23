@@ -27,6 +27,7 @@ from .scan import KINDS, kind_of
 from .source import Checkout
 
 FORMAT = 1
+NOWHERE = 9999
 MAX_HOPS = 6  # between two steps of a tour
 
 
@@ -157,7 +158,8 @@ def core(project: Project, checkout: Checkout, graph: Graph, history: History) -
     groups = np.array(group)
     weight: Counter = Counter()
     for (a, b, kind), n in links.items():
-        weight[min(a, b), max(a, b)] += metrics.WEIGHT[kind] * np.log1p(n)
+        weight[min(a, b), max(a, b)] += (
+            metrics.WEIGHT[kind] * np.log1p(n) * (0.3 if quiet[a] or quiet[b] else 1))
     by_calls = _cluster(len(files), weight, groups)
     by_change = _cluster(len(files), Counter({(a, b): share * min(n, 30) ** 0.5
                                               for a, b, n, share in history.together[:12000]}),
@@ -213,8 +215,10 @@ def _cluster(count: int, weight: Counter, groups: np.ndarray) -> np.ndarray:
     return layout.cluster(count, pairs, np.array(list(weight.values()), dtype=float), groups)
 
 
-def _flat(pos: np.ndarray) -> list[int]:
-    return [int(round(v * 1000)) for v in pos.ravel()]
+def _flat(points: np.ndarray) -> list[int]:
+    """Thousandths, in one row. NOWHERE for a file that no link places."""
+    whole = np.where(np.isnan(points), NOWHERE, points * 1000).round()
+    return whole.astype(int).ravel().tolist()
 
 
 def _columns(rows: list[tuple], names: list[str]) -> dict[str, list]:

@@ -52,7 +52,7 @@ about = "drgn scripts that read a Lustre vmcore"
 
 [[subsystem]]
 label = "Patch workflow"
-paths = ["patch_shepherd/", "patchmap/", "pw_cli/", "release_priority/", "patch_watcher/"]
+paths = ["patch_shepherd/", "patchmap/", "pw_cli/", "release_priority/"]
 about = "Following patches from upload to landing"
 
 [[subsystem]]

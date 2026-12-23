@@ -1,0 +1,14 @@
+import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+import "@fontsource-variable/atkinson-hyperlegible-mono/wght.css";
+import "./styles.css";
+import { follow, read } from "./address.ts";
+import { Picture } from "./scene/picture.ts";
+import * as s from "./state.ts";
+const app = document.getElementById("app")!;
+app.innerHTML = `<canvas id="gl" style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas id="over" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>`;
+const gl = app.querySelector<HTMLCanvasElement>("#gl")!, over = app.querySelector<HTMLCanvasElement>("#over")!;
+const picture = new Picture(gl, over);
+const size = () => { const r = Math.min(2, devicePixelRatio); picture.stage.resize(innerWidth, innerHeight, r); picture.labels.resize(innerWidth, innerHeight, r); picture.stage.redraw(); };
+size(); addEventListener("resize", size);
+await s.loadIndex(); await read(location.hash); follow();
+Object.assign(window, { watershed: { picture, s } });

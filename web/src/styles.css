@@ -1,0 +1,43 @@
+:root {
+  --font: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --xs: 0.875rem; --sm: 0.9375rem; --md: 1.0625rem; --lg: 1.25rem; --xl: 1.5rem;
+  --radius: 10px; --radius-sm: 6px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  color-scheme: light;
+  --page: #f6f7f9; --surface: #ffffff; --surface-2: #f0f3f6; --surface-3: #e3e8ee;
+  --text: #16191f; --text-2: #374151; --muted: #444d5b;
+  --border: #d3d8de; --border-strong: #6b7280;
+  --accent: #1b44be; --on-accent: #ffffff; --wash: #e9f0ff; --focus: #1b44be; --halo: #ffffff;
+  --shadow: 0 1px 2px rgb(17 24 39 / .06), 0 8px 28px rgb(17 24 39 / .10);
+  /* The picture. Water is the strongest colour there is. */
+  --land: #eef1f5; --water: #0077d4; --sea: #a9cdec; --shine: #7fd0ff; --climb: #b45309; --caller: #6d28d9;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #090e1a; --surface: #131c30; --surface-2: #1b2640; --surface-3: #2a3753;
+  --text: #f4f7fc; --text-2: #e0e6f1; --muted: #c4cddd;
+  --border: #33415f; --border-strong: #8b9aba;
+  --accent: #a8c6ff; --on-accent: #0b1530; --wash: #1f3056; --focus: #a8c6ff; --halo: #090e1a;
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 32px rgb(0 0 0 / .45);
+  --land: #0a101e; --water: #2fc0ff; --sea: #10365c; --shine: #d8f6ff; --climb: #ffb020; --caller: #c4a5ff;
+}
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --page: #000000; --surface: #000000; --surface-2: #14161c; --surface-3: #2c303a;
+  --text: #ffffff; --text-2: #ffffff; --muted: #f0f0f0;
+  --border: #c9ced8; --border-strong: #ffffff;
+  --accent: #ffe15a; --on-accent: #000000; --wash: #3a3300; --focus: #ffe15a; --halo: #000000;
+  --shadow: none;
+  --land: #000000; --water: #35d0ff; --sea: #0a2f55; --shine: #ffffff; --climb: #ffb020; --caller: #d9c4ff;
+}
+html[data-text="l"] { font-size: 112.5%; }
+html[data-text="xl"] { font-size: 125%; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  font: 400 var(--md)/1.5 var(--font); color: var(--text); background: var(--page);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: hidden;
+}
