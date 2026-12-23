@@ -4,6 +4,8 @@ import type { Site } from "../data/model.ts";
 import * as s from "../state.ts";
 
 const KEEP = 60;
+/** Served by `watershed serve`, which has the text of every project. */
+const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 /** The text of files, the latest used last. */
 const texts = signal<ReadonlyMap<string, string[] | null>>(new Map());
 const coming = new Set<string>(), open = new Map<string, number>();
@@ -21,7 +23,8 @@ export function useLines(file: number): string[] | null | undefined {
   useEffect(() => {
     open.set(id, (open.get(id) ?? 0) + 1);
     // What could not be had is asked for again the next time that somebody opens it.
-    if (!texts.value.get(id) && !coming.has(id)) {
+    if (m.core.project.private && !HERE) keep(id, null);  // nobody here could be given it
+    else if (!texts.value.get(id) && !coming.has(id)) {
       const local = `source/${m.core.project.id}/${encodeURI(m.files.path[file])}`, raw = m.rawUrl(file);
       const from = async (url: string) => {
         const answer = await fetch(url);
@@ -56,8 +59,8 @@ export function Source({ file, from, to, sites, mark }: { file: number; from: nu
     if (mark && lines) box.current?.querySelector("[data-mark]")?.scrollIntoView({ block: "center" });
   }, [mark, !!lines]);
   if (lines === undefined) return <p class="quiet">Fetching the source…</p>;
-  if (lines === null) return <p class="quiet">The source could not be fetched.{" "}
-    {m.sourceUrl(file) && <a href={m.sourceUrl(file, from, to)} target="_blank" rel="noreferrer">Open it on GitHub</a>}</p>;
+  if (lines === null) return <p class="quiet">{m.core.project.private ? "This project's source is not public." : "The source could not be fetched."}{" "}
+    {m.sourceUrl(file) && <a href={m.sourceUrl(file, from, to)} target="_blank" rel="noreferrer">Open it on GitHub</a>}{m.core.project.private && m.sourceUrl(file) && ", if you have access."}</p>;
   let comment = false;
   return <div class="source" ref={box} tabIndex={0} role="region" aria-label={`Source of ${m.names[file]}, lines ${from} to ${to}`}>
     <pre>{lines.slice(from - 1, Math.min(to, from + 1500)).map((line, i) => {

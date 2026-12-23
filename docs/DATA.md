@@ -24,6 +24,7 @@ Tables are stored by column, because that compresses well: `files.path[7]` and `
 | Field | Meaning |
 |---|---|
 | `web`, `raw` | Address of a file's page and of its text, with `{commit}` and `{path}`. Empty when there is none |
+| `private` | Not every reader can open the source, so `raw` is empty |
 | `fit` | 0 to 1: the share of the calls between code files that go from a higher file to a lower one |
 | `message` | What a request to another process is called, or empty |
 

@@ -4,7 +4,7 @@ export interface Core {
   format: number;
   project: {
     id: string; name: string; description: string; commit: string; date: string; built: string;
-    web: string; raw: string; repo: string; fit: number; message?: string;
+    web: string; raw: string; repo: string; private?: boolean; fit: number; message?: string;
   };
   subsystems: { id: string; label: string; about: string; neutral: boolean }[];
   langs: string[];

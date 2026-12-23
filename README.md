@@ -2,7 +2,7 @@
 
 See how a codebase flows. watershed reads the source, finds every function and call, and draws the files so that **calls run downhill**: a file that mostly calls others stands high, and one that others mostly call lies low.
 
-**[Open it](https://paf0186.github.io/watershed/)** with [Lustre](https://github.com/lustre/lustre-release), [ltvm](https://github.com/lustre-tools/lustre-test-vms) and the [LLM tools](https://github.com/lustre-tools/llm_code_and_review_tools) loaded. It runs in the browser, with nothing to install.
+**[Open it](https://paf0186.github.io/watershed/)** with [Lustre](https://github.com/lustre/lustre-release), [ltvm](https://github.com/lustre-tools/lustre-test-vms), the [LLM tools](https://github.com/lustre-tools/llm_code_and_review_tools) and Patch Watcher loaded. It runs in the browser, with nothing to install.
 
 ![The map of Lustre: blocks of files in eleven colours, one for each subsystem, with blue streams of calls running down from the client and the servers to the shared core](docs/images/map.webp)
 

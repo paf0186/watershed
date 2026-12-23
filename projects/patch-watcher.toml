@@ -1,0 +1,129 @@
+name = "Patch Watcher"
+order = 4
+description = "Watches Lustre changes on Gerrit, and runs agents that fix, review and retest them"
+repo = "https://github.com/lustre-tools/patch_watcher.git"
+branch = "main"
+private = true
+web = "https://github.com/lustre-tools/patch_watcher/blob/{commit}/{path}"
+tests = ["tests/", "contrib/runner-lab/", "integration_check.py", "browser_check.py"]
+
+[people]
+paf0186 = "Patrick Farrell"
+
+[[subsystem]]
+label = "Tests"
+neutral = true
+paths = ["tests/", "contrib/runner-lab/", "integration_check.py", "browser_check.py"]
+
+[[subsystem]]
+label = "Gateway and network"
+paths = ["src/patch_watcher/gateway/", "src/patch_watcher/gateway_schema.py", "src/patch_watcher/broker_context.py", "src/patch_watcher/egress*.py", "src/patch_watcher/http1.py", "src/patch_watcher/authority_history.py", "contrib/pw-gateway/", "contrib/pw-egress/"]
+about = "What a run may reach, and who holds the credentials"
+
+[[subsystem]]
+label = "Accounts and cost"
+paths = ["src/patch_watcher/account_*.py", "src/patch_watcher/claude_accounts.py", "src/patch_watcher/codex_accounts.py", "src/patch_watcher/codex_alerts.py", "src/patch_watcher/login_alerts.py", "src/patch_watcher/token_views.py", "src/patch_watcher/cost_caps.py", "src/patch_watcher/time_caps.py", "src/patch_watcher/context_stats.py", "src/patch_watcher/lreview_*.py", "src/patch_watcher/model_routing.py", "contrib/analysis/"]
+about = "Which account and model a run uses, and what it spends"
+
+[[subsystem]]
+label = "Backlog and tickets"
+paths = ["src/patch_watcher/backlog*.py", "src/patch_watcher/request_intake.py", "src/patch_watcher/request_stats.py", "src/patch_watcher/jira_*.py", "src/patch_watcher/assigned_tickets.py", "src/patch_watcher/ticket_*.py", "src/patch_watcher/security_ticket_*.py", "src/patch_watcher/retain*.py", "src/patch_watcher/quiet_host.py", "contrib/security-ticket-scan/"]
+about = "Work that is asked for in words or on JIRA, and the queue it waits in"
+
+[[subsystem]]
+label = "Test and build results"
+paths = ["src/patch_watcher/retest_*.py", "src/patch_watcher/maloo_*.py", "src/patch_watcher/jenkins_*.py", "src/patch_watcher/janitor_*.py", "src/patch_watcher/build_*.py", "src/patch_watcher/ci_digest.py", "src/patch_watcher/rainshadow_*.py", "src/patch_watcher/infra_*.py", "src/patch_watcher/optional_failures.py", "src/patch_watcher/settled_failures.py", "src/patch_watcher/pending_links.py", "src/patch_watcher/check_health.py", "src/patch_watcher/repeat_diagnostics.py", "src/patch_watcher/patch_fault_vote.py"]
+about = "What failed, whether it is known, and whether to run it again"
+
+[[subsystem]]
+label = "Host and upkeep"
+paths = ["src/patch_watcher/maintenance_*.py", "src/patch_watcher/run_maintenance.py", "src/patch_watcher/pw_*.py", "src/patch_watcher/resource_*.py", "src/patch_watcher/host_breaker.py", "src/patch_watcher/run_breaker.py", "src/patch_watcher/ltvm_*.py", "src/patch_watcher/home_runner.py", "src/patch_watcher/legacy_inventory.py", "src/patch_watcher/operator_mail.py", "src/patch_watcher/service_metrics.py", "src/patch_watcher/controller_failures.py", "src/patch_watcher/feedback_*.py", "contrib/maintenance/", "contrib/patch-watcher.service"]
+about = "Updates, limits, test machines, and what is wrong with the tools"
+
+[[subsystem]]
+label = "Agent sessions"
+paths = ["src/patch_watcher/claude_runner.py", "src/patch_watcher/codex_app_server.py", "src/patch_watcher/cli_runner.py", "src/patch_watcher/childproc.py", "src/patch_watcher/runner_*.py", "src/patch_watcher/local_*.py", "src/patch_watcher/run_backend.py", "src/patch_watcher/run_scope.py", "src/patch_watcher/agent_isolation.py", "src/patch_watcher/stream_writes.py", "src/patch_watcher/bash_guard.py", "src/patch_watcher/operation_executor.py", "src/patch_watcher/session_operation_schema.py", "src/patch_watcher/event_archive.py", "contrib/pw-run/", "contrib/pw-agent/", "contrib/pw-bot/"]
+about = "One agent process: starting it, reading what it says, keeping it in its box"
+
+[[subsystem]]
+label = "Pages"
+paths = ["src/patch_watcher/*_views.py", "src/patch_watcher/*_routes.py", "src/patch_watcher/run_pages.py", "src/patch_watcher/dashboard.py", "src/patch_watcher/patch_card.py", "src/patch_watcher/theme.py", "src/patch_watcher/view_common.py", "src/patch_watcher/watch_view.py", "src/patch_watcher/app.py", "src/patch_watcher/http_*.py", "src/patch_watcher/request_identity.py", "src/patch_watcher/services.py", "src/patch_watcher/startup_state.py", "src/patch_watcher/textsafe.py"]
+about = "The web console and its JSON API"
+
+[[subsystem]]
+label = "Runs"
+paths = ["src/patch_watcher/run_*.py", "src/patch_watcher/session_state.py", "src/patch_watcher/kept_*.py", "src/patch_watcher/workspace.py", "src/patch_watcher/source_checkout.py", "src/patch_watcher/live_delivery.py", "src/patch_watcher/note_cli.py", "src/patch_watcher/comments_cli.py", "src/patch_watcher/commit_author.py", "src/patch_watcher/controller_writes.py", "src/patch_watcher/cross_notes.py", "src/patch_watcher/dry_run.py", "src/patch_watcher/reporting.py", "src/patch_watcher/redaction.py"]
+about = "A piece of work from request to report"
+
+[[subsystem]]
+label = "Levels and halts"
+paths = ["src/patch_watcher/standing_*.py", "src/patch_watcher/level_gates.py", "src/patch_watcher/hashtag_*.py", "src/patch_watcher/*halt*.py", "src/patch_watcher/auto_intake.py", "src/patch_watcher/automation_state.py", "src/patch_watcher/person_wait.py", "src/patch_watcher/wait_timers.py", "src/patch_watcher/abandon.py", "src/patch_watcher/shepherd_ready.py", "src/patch_watcher/review_*.py", "src/patch_watcher/reviewer_asks.py", "src/patch_watcher/roles.py", "src/patch_watcher/mn_conflict.py"]
+about = "What the bot may do to a change, and when it starts"
+
+[[subsystem]]
+label = "Watching Gerrit"
+paths = ["src/patch_watcher/"]
+about = "Reading each change, its votes and its comments, over and over"
+
+[[subsystem]]
+label = "Observers and command line"
+paths = ["cli/", "contrib/observers/"]
+about = "pw-admin, and the bots that watch the watcher"
+
+[[subsystem]]
+label = "Docs and install"
+neutral = true
+paths = ["*"]
+
+# Guided tours. Each step is checked against the call graph when the project is
+# built: calls must lead from one to the next, or the step says `jump = true`
+# and the text says how control gets there.
+
+[[tour]]
+id = "run"
+title = "A run, from waiting to done"
+about = "One piece of work for an agent: started, watched while it works, checked at the end, and cleaned up."
+step = [
+  { at = "run_controller.py:RunController.tick", say = "Once a second: start what waits, look at what runs, clean up what ended. A tick that fails must fail for one tick only." },
+  { at = "run_start.py:RunStarter._prepare_and_start", say = "Everything that could hold this run back is checked here: maintenance, a tripped breaker, the account's pace, a free checkout." },
+  { at = "claude_runner.py:ClaudeRunner.start", jump = true, say = "Through the run backend. One lock for each run, so it cannot be started twice." },
+  { at = "claude_runner.py:ClaudeRunner._launch", say = "The agent does not hang from the service. A small host process of its own holds it, so the service can restart while agents work." },
+  { at = "claude_runner.py:ClaudeHost.serve", jump = true, say = "In that process: start the agent, then answer on a socket until it is over." },
+  { at = "run_supervision.py:RunSupervision._supervise_session", jump = true, say = "Back in the service, on a later tick: is it alive, over its time, over its budget, or paused?" },
+  { at = "run_supervision.py:RunSupervision._ingest_runner_event", say = "What the agent did since the last look, event by event, stored before it is acted on." },
+  { at = "run_reports.py:RunReports._apply_report", say = "The last event is its report. What the report claims is compared with what really happened." },
+  { at = "claude_runner.py:validate_engineering_report", say = "A report has a fixed form, and one that breaks it ends the run as invalid." },
+  { at = "run_cleanup.py:RunCleanup._cleanup_session", jump = true, say = "On a tick after the end: keep what is worth keeping, then give back the checkout, the containers and the test machines." },
+  { at = "run_cleanup.py:RunCleanup._settle", say = "Marked as settled, so that no later tick has to look at it again." },
+]
+
+[[tour]]
+id = "retest"
+title = "A failed test: run it again?"
+about = "Most failures in CI are not the patch's fault. Fixed rules, not an agent, decide which ones to retest."
+step = [
+  { at = "observer.py:BackgroundObserver.tick", say = "Every few minutes, each watched change in turn. One that fails is noted, and the others go on." },
+  { at = "gerrit_status.py:refresh_patch", say = "Read the change from Gerrit, and make a new record of it. The old one is never edited." },
+  { at = "app.py:_observe_patch_automation", jump = true, say = "The observer then has the fresh record judged. The change's level is applied first, since it says what the bot may do at all." },
+  { at = "retest_controller.py:RetestController.tick_patch", jump = true, say = "When that started no run, and none is active, the retest rules get their turn." },
+  { at = "retest_controller.py:RetestController._tick_patch_locked", say = "Collect the facts: the failures, the bugs they are linked to, and the retests already under way." },
+  { at = "retest_policy.py:evaluate_retests", say = "The decision itself. It reads nothing and writes nothing: the same facts always give the same plan." },
+  { at = "retest_controller.py:RetestController._persist_decisions", jump = true, say = "The plan is stored before anything is sent, so a restart cannot send it twice." },
+  { at = "retest_controller.py:RetestController._execute_claimed", jump = true, say = "On a later look, take one planned retest, and check that it still applies to the newest patchset." },
+  { at = "maloo_adapter.py:MalooAdapter.request_retest", say = "Ask Maloo, through its command-line tool." },
+]
+
+[[tour]]
+id = "tag"
+title = "Somebody tags the bot"
+about = "A comment on Gerrit that names the bot becomes a level, an answer, or a run."
+step = [
+  { at = "pollers.py:poll_gerrit_tags", say = "Once in each round. A tag is how the bot hears of a change that it does not watch yet." },
+  { at = "gerrit_tags.py:poll", say = "Replies still owed come first. Then every new tag is acted on once, and answered." },
+  { at = "gerrit_tags.py:_handle", say = "An exact command is simply carried out." },
+  { at = "gerrit_tags.py:_handle_freeform", say = "Anything else is a request in words, and has to be understood first." },
+  { at = "request_intake.py:classify", jump = true, say = "A small model says what the words are: a request, a level, a command, or nothing for the bot. When it cannot say, they count as a request." },
+  { at = "pollers.py:_TagActions.request_run", jump = true, say = "For a request, a run is asked for that answers in the same thread." },
+  { at = "run_requests.py:RunRequests.request_engineering", jump = true, say = "The run controller writes down what the run is for and what it may do." },
+  { at = "run_requests.py:RunRequests._reserve_run", say = "The run's name comes from the request, so one request seen twice is still one run. From here it waits for the next tick." },
+]

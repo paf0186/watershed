@@ -35,7 +35,9 @@ def project(repo, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "PROJECTS", folder)
     monkeypatch.setattr(history, "CACHE", tmp_path / "cache" / "src")
 
-    def write(extra=""):
+    def write(extra="", files=None):
+        if files:
+            repo("more", files)
         (folder / "demo.toml").write_text(
             f'name = "Demo"\npath = "{repo.root}"\ntests = ["tests/"]\n{extra}')
         cli.main(["build", "--out", str(tmp_path / "out")])
@@ -171,3 +173,42 @@ def test_a_project_without_subsystems_gets_its_largest_directories(project):
     assert group["lib/c.py"] == "lib"
     assert group["tests/test_app.py"] == "Tests"
     assert group["README.md"] == "Everything else"
+
+
+def test_a_private_project_is_built_by_name_and_only_copied_after_that(
+        project, tmp_path, monkeypatch, capsys):
+    kept = tmp_path / "prebuilt"
+    monkeypatch.setattr(cli, "PREBUILT", kept)
+    out = ["build", "--out", str(project.out)]
+    assert project("private = true\n") == {}  # nothing was built before
+    assert "left out" in capsys.readouterr().out
+    assert json.loads((project.out / "index.json").read_text())["projects"] == []
+
+    cli.main(["build", "demo", "--out", str(tmp_path / "elsewhere")])
+    core = json.loads((kept / "demo" / "core.json").read_text())
+    assert core["project"]["private"] and core["project"]["raw"] == ""
+
+    project.repo("two", {"src/app.py": "broken("})
+    config.PROJECTS.joinpath("demo.toml").write_text(
+        'name = "Demo"\nrepo = "https://example.org/nobody/can-read.git"\nprivate = true\n')
+    cli.main(out)  # does not go near the repository
+    assert json.loads((project.out / "demo" / "core.json").read_text()) == core
+    assert [p["id"] for p in json.loads(
+        (project.out / "index.json").read_text())["projects"]] == ["demo"]
+
+    core["format"] = -1
+    (kept / "demo" / "core.json").write_text(json.dumps(core))
+    with pytest.raises(SystemExit, match="watershed build demo"):
+        cli.main(out)
+
+
+def test_a_tour_step_s_path_is_whole_names(project):
+    data = project("""
+[[tour]]
+id = "t"
+title = "T"
+step = [{ at = "app.py:main", say = "Not the one in my_app.py." }]
+""", files={"src/my_app.py": "def main():\n    pass\n"})
+    core = data["core"]
+    where = core["funcs"]["file"][core["tours"][0]["steps"][0]["f"]]
+    assert core["files"]["path"][where] == "src/app.py"

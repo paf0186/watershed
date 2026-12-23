@@ -133,7 +133,12 @@ def main() -> None:
                 GIT_AUTHOR_DATE=f"{day}T12:00:00Z", GIT_COMMITTER_DATE=f"{day}T12:00:00Z")
         for order, name in enumerate(("sample", "second")):
             (projects / f"{name}.toml").write_text(PROJECT.format(path=repo, order=order))
+        # One that readers cannot open: built by name here, and only copied when all are built.
+        closed = PROJECT.format(path=repo, order=2).replace('"Sample"', '"Closed"')
+        (projects / "closed.toml").write_text(f"private = true\n{closed}")
         config.PROJECTS, history.CACHE = projects, root / "cache" / "src"
+        cli.PREBUILT = root / "prebuilt"
+        cli.main(["build", "closed", "--out", str(root / "first")])
         cli.main(["build", "--out", str(out)])
         cli.main(["serve", "--port", sys.argv[1], "--data", str(out)])
 

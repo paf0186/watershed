@@ -7,6 +7,7 @@ import functools
 import http.server
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -20,6 +21,7 @@ from .scan import scan
 from .source import checkout
 
 DATA = ROOT / "web" / "public" / "data"
+PREBUILT = ROOT / "prebuilt"  # tracked: data of projects that not everybody can read
 
 
 def build_one(project: Project, out: Path, update: bool) -> dict:
@@ -41,8 +43,32 @@ def build_one(project: Project, out: Path, update: bool) -> dict:
     return info
 
 
+def use_prebuilt(kept: Path, folder: Path) -> dict:
+    """Take the data that was built where the code could be read."""
+    core = json.loads((kept / "core.json").read_text())
+    if core["format"] != export.FORMAT:
+        raise ConfigError(f"{kept} has format {core['format']}, not {export.FORMAT}: "
+                          f"run `watershed build {folder.name}` where its code can be read")
+    shutil.copytree(kept, folder, dirs_exist_ok=True)
+    print(f"{folder.name}: built before, at {core['project']['commit'][:10]}")
+    return export.summary(core)
+
+
 def cmd_build(args: argparse.Namespace) -> None:
-    done = {p.id: build_one(p, args.out, args.update) for p in load_all(args.project)}
+    done = {}
+    for project in load_all(args.project):
+        kept = PREBUILT / project.id
+        if project.private and not args.project:
+            # Nobody named it, and whoever builds the site may not be able to read it.
+            if kept.exists():
+                done[project.id] = use_prebuilt(kept, args.out / project.id)
+            else:
+                print(f"{project.id}: private, and nothing in {kept}: left out")
+            continue
+        done[project.id] = build_one(project, args.out, args.update)
+        if project.private:
+            shutil.copytree(args.out / project.id, kept, dirs_exist_ok=True)
+            print(f"{project.id}: copied to {kept}; commit it to update the site")
     index = args.out / "index.json"
     # Building one project keeps the others that were built before.
     known = json.loads(index.read_text())["projects"] if index.exists() else []

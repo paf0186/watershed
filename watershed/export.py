@@ -82,7 +82,7 @@ def find(graph: Graph, at: str) -> int:
     """The function a tour step names: `name`, `Class.name`, or `path:name`."""
     path, _, name = at.rpartition(":")
     found = [i for i, f in enumerate(graph.funcs) if name in (f.name, f.qualname)
-             and graph.files[graph.func_file[i]].path.endswith(path)]
+             and (not path or f"/{graph.files[graph.func_file[i]].path}".endswith(f"/{path}"))]
     if not found:
         raise ConfigError(f"tour step {at!r}: no such function")
     if len({graph.func_file[i] for i in found}) == 1:
@@ -187,7 +187,8 @@ def core(project: Project, checkout: Checkout, graph: Graph, history: History) -
         "project": {"id": project.id, "name": project.name,
                     "description": project.description, "commit": checkout.commit,
                     "date": checkout.date, "web": project.web,
-                    "raw": raw_url(project.web), "repo": project.repo,
+                    "raw": "" if project.private else raw_url(project.web),
+                    "repo": project.repo, "private": project.private,
                     "built": datetime.now(UTC).strftime("%Y-%m-%d"),
                     "fit": round(metrics.downhill(heights, links, quiet), 3),
                     "message": project.message.label if project.message else ""},

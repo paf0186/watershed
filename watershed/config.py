@@ -68,6 +68,7 @@ class Project:
     tours: list[Tour] = field(default_factory=list)
     order: int = 100  # where it stands among the projects, lowest first
     history: bool = True
+    private: bool = False  # not everybody can read it, so the site gets data built before
     people: dict[str, str] = field(default_factory=dict)  # a name in git -> who it is
 
     def options(self) -> dict:
@@ -99,12 +100,12 @@ def load(file: Path) -> Project:
     where = file.name
     _known(raw, {"name", "description", "repo", "path", "branch", "web", "exclude", "tests",
                  "plumbing", "subsystem", "message", "tour", "history", "people",
-                 "order"}, where)
+                 "order", "private"}, where)
     if not raw.get("repo") and not raw.get("path"):
         raise ConfigError(f"{where}: needs `repo` (a git URL) or `path` (a local checkout)")
     project = Project(id=file.stem, name=raw.get("name", file.stem))
     for key in ("description", "repo", "path", "branch", "web", "exclude", "tests", "plumbing",
-                "history", "people", "order"):
+                "history", "people", "order", "private"):
         if key in raw:
             setattr(project, key, raw[key])
     for sub in raw.get("subsystem", []):
