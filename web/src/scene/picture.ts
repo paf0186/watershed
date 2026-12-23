@@ -333,6 +333,11 @@ export class Picture {
 
   // -- camera --------------------------------------------------------------
 
+  /** After the window or a panel changed size: show everything again if everything was showing. */
+  refit(): void {
+    if (this.stage.whole) this.stage.home(0, HOME[this.scene]);
+  }
+
   home(): void {
     this.stage.home(1000, HOME[this.scene]);
     this.framed = `${this.model?.core.project.id} ${this.scene}`;

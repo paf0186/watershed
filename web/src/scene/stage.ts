@@ -43,6 +43,8 @@ export class Stage {
   still = false;
   /** Set while something else is on the screen. */
   hidden = false;
+  /** The whole picture is in view, and nobody has moved since. */
+  whole = false;
   /** Pale with distance, for a cloud of blocks. */
   cloud = false;
 
@@ -409,6 +411,7 @@ export class Stage {
   }
 
   fly(target: THREE.Vector3, away: THREE.Vector3, ms: number): void {
+    this.whole = false;
     const t0 = this.controls.target.clone(), s0 = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(t0));
     const s1 = new THREE.Spherical().setFromVector3(away);
     let turn = s1.theta - s0.theta;
@@ -427,6 +430,7 @@ export class Stage {
 
   home(ms: number, look: { yaw: number; pitch: number; margin?: number }): void {
     this.frameBox(this.bounds.min, this.bounds.max, ms, look);
+    this.whole = true;
   }
 
   /** Turn or come nearer by a step, for keys and buttons. */
