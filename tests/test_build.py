@@ -121,3 +121,16 @@ def test_add_keeps_local_paths_out_of_the_tracked_folder(project, tmp_path):
         tmp_path / "projects" / "b.toml").read_text()
     with pytest.raises(SystemExit, match="exists"):
         cli.main(["add", "https://github.com/a/b.git"])
+
+
+def test_a_project_without_subsystems_gets_its_largest_directories(project):
+    code = "def f():\n    return 1\n"
+    project.repo("more", {"src/deep/a.py": code * 9, "src/deep/b.py": code, "lib/c.py": code})
+    core = project()["core"]
+    group = {path: core["subsystems"][g]["label"]
+             for path, g in zip(core["files"]["path"], core["files"]["group"], strict=True)}
+    assert group["src/deep/a.py"] == "src/deep"
+    assert group["src/app.py"] == "src", "not lost among everything else"
+    assert group["lib/c.py"] == "lib"
+    assert group["tests/test_app.py"] == "Tests"
+    assert group["README.md"] == "Everything else"

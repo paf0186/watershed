@@ -32,7 +32,7 @@ function ProjectPanel() {
   const most = useComputed(() => s.callsReady.value ? busiest(s.model.value!) : []);
   return <>
     <h2>{project.name}</h2>
-    <p class="lead">{project.description}.</p>
+    {project.description && <p class="lead">{project.description}.</p>}
     <p class="quiet">{count(code)} lines of code in {many(m.files.kind.filter((k) => k === 0).length, "file")}, as of {day(project.date)}.</p>
     <Reading />
     {tours.length > 0 && <Section title="Start here" note={many(tours.length, "guided tour")}>
@@ -176,7 +176,7 @@ function People({ inFile, title }: { inFile: (f: number) => boolean; title: stri
   const list = useMemo(() => ready ? peopleOf(m, inFile, period) : [], [ready, period, m, title]);
   if (!ready || !list.length) return null;
   const total = list.reduce((sum, p) => sum + p.lines, 0) || 1;
-  return <Section title={title} note={many(list.length, "person", "people")}>
+  return <Section title={title} note={list.some((p) => m.history!.people[p.who].rest) ? `over ${count(list.length - 1)} people` : many(list.length, "person", "people")}>
     <Short items={list} first={6} noun="people" each={(p) => <li key={p.who}><button class="row person" aria-pressed={s.person.value === p.who}
       title="Show their part in the picture" onClick={() => { s.person.value = s.person.value === p.who ? null : p.who; }}>
       <span class="row-main">{m.history!.people[p.who].name}<Bar share={p.lines / total} /></span>

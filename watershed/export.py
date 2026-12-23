@@ -45,7 +45,8 @@ def subsystems_for(project: Project, graph: Graph) -> tuple[list[Subsystem], lis
 
 def guess_subsystems(project: Project, graph: Graph, most: int = 10) -> list[Subsystem]:
     """Split the biggest directory until there are enough, so no one part is everything."""
-    size: Counter = Counter()
+    size: Counter = Counter()  # with what lies deeper
+    own: Counter = Counter()  # without
     children: dict[str, set[str]] = defaultdict(set)
     tests = [f.path for f in graph.files if kind_of(f.path, f, project.tests) == "test"]
     skip = set(tests)
@@ -53,19 +54,24 @@ def guess_subsystems(project: Project, graph: Graph, most: int = 10) -> list[Sub
         if not facts.lang or facts.path in skip:
             continue
         parts = facts.path.split("/")
+        own["/".join(parts[:-1]) + "/"] += facts.code
         for depth in range(1, len(parts)):
             folder = "/".join(parts[:depth]) + "/"
             size[folder] += facts.code
             children["/".join(parts[:depth - 1]) + "/" if depth > 1 else ""].add(folder)
-    chosen = set(children[""])
-    while chosen and len(chosen) < most:
-        biggest = max(chosen, key=lambda d: (size[d] if children[d] else 0, d))
-        if not children[biggest]:
+    whole = set(children[""])
+    split: set[str] = set()  # for the files that lie directly in them
+    while whole and len(whole) + len(split) < most:
+        biggest = max(whole, key=lambda d: (size[d] if children[d] else 0, d))
+        inside = children[biggest]
+        if not inside or len(whole) + len(split) - 1 + len(inside) > most + 4:
             break
-        if len(chosen) - 1 + len(children[biggest]) > most + 4:
-            break
-        chosen = chosen - {biggest} | children[biggest]
-    top = sorted(chosen, key=lambda d: -size[d])[:most]
+        whole = whole - {biggest} | inside
+        if own[biggest]:
+            split.add(biggest)
+    top = sorted(whole | split, key=lambda d: -(own if d in split else size)[d])[:most]
+    # A file goes to the first part that matches, so the deepest come first.
+    top.sort(key=lambda d: -d.count("/"))
     subs = [Subsystem(d.strip("/").replace("/", "-"), d.strip("/"), [d]) for d in top]
     if tests:
         subs.insert(0, Subsystem("tests", "Tests", tests, neutral=True))

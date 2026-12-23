@@ -39,7 +39,7 @@ export interface Calls {
 
 export interface History {
   format: number; first: number; months: number; commits: number;
-  people: { name: string; commits: number; first: number; last: number }[];
+  people: { name: string; commits: number; first: number; last: number; rest?: boolean }[];
   rows: { file: number[]; who: number[]; month: number[]; n: number[]; lines: number[] };
   together: { a: number[]; b: number[]; n: number[]; share: number[] };
 }
