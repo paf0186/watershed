@@ -46,7 +46,10 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test --project ${{ matrix.browser }}
+      # Without a screen Firefox finds no graphics driver, so it gets one that is not there.
+      - run: >-
+          ${{ matrix.browser == 'firefox' && 'xvfb-run -a' || '' }} npx playwright test
+          --project ${{ matrix.browser }} ${{ matrix.browser == 'firefox' && '--headed' || '' }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
