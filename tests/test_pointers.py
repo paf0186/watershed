@@ -73,6 +73,33 @@ int f(struct ops *o) { return o->run(1); }
     assert answers(ix, "f", "run") == {"one"}
 
 
+def test_one_field_name_with_two_numbers_of_arguments(index):
+    ix = index({"a.c": """
+int one(int x) { return 1; }
+int two(int x, int y) { return 2; }
+int three(int x, int y, int z) { return 3; }
+struct ops a = { .run = one };
+struct other b = { .run = two };
+struct kernel_ops c = { .run = three };
+int f(struct ops *o) { return o->run(1); }
+int g(struct other *o) { return o->run(1, 2); }
+"""})
+    targets = {c: [ix.graph.funcs[i].name for i in ix.graph.slots[-1 - t].impls]
+               for c, t, *_ in ix.graph.sites if t < 0}
+    assert targets == {ix.func("f"): ["one"], ix.func("g"): ["two"]}
+    assert ix.graph.funcs[ix.func("three")].entry == "kernel_ops.run"
+
+
+def test_a_callback_from_a_macro_can_be_copied(index):
+    ix = index({"a.c": """
+#define ENTRY(fn) { .act = fn }
+int work(void) { return 0; }
+struct ops o = ENTRY(work);
+int f(void) { int (*cb)(void) = o.act; return cb(); }
+"""})
+    assert answers(ix, "f", "cb") == {"work"}
+
+
 def test_a_table_filled_in_by_macros_of_macros(index):
     ix = index({"t.h": """
 #define HANDLER_HP(base, opc, fn, hp) \\

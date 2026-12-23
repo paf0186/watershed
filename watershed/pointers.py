@@ -85,6 +85,7 @@ def fill_tables(files: list[FileFacts]) -> None:
         for name, args, table, line in facts.uses:
             for slot, func, kind in expand(macros, name, args, table):
                 facts.assigns.append(Assign(slot, func, kind, line))
+                facts.flows.append((f".{slot}", f"f:{func}"))
 
 
 class Places:

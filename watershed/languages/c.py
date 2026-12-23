@@ -261,6 +261,8 @@ class CWalker(Walker):
 
     def token(self, node, ctx, is_case: bool) -> None:
         pattern = self.options.get("message")
+        if node.parent.type == "binary_expression":
+            return  # `opc == MDS_REINT` looks at a message that came in
         if pattern and ctx.func and pattern.fullmatch(text(node)):
             self.facts.tokens.append((ctx.func, text(node), node.start_point[0] + 1, is_case))
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 from dataclasses import dataclass
@@ -58,7 +59,9 @@ def checkout(project: Project, update: bool = False) -> Checkout:
         if not (path / ".git").exists():
             raise ConfigError(f"{project.id}: {path} is not a git checkout")
     else:
-        path = CACHE / project.id
+        # Named after its address too: a project file may come to point somewhere else.
+        origin = hashlib.sha256(f"{project.repo} {project.branch}".encode()).hexdigest()[:8]
+        path = CACHE / f"{project.id}-{origin}"
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             branch = ["--branch", project.branch] if project.branch else []

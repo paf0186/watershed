@@ -94,11 +94,12 @@ def digest(log: str, paths: list[str], aliases: dict[str, str] | None = None) ->
         when = datetime.fromtimestamp(int(stamp), UTC)
         month = when.year * 12 + when.month - 1
         who = people.add((aliases or {}).get(name, name), email)
-        files = set()
+        files, changed = set(), 0
         for line in body.splitlines():
             parts = line.split("\t")
             if len(parts) != 3:
                 continue
+            changed += 1
             old, new = renamed(parts[2])
             today = now.get(new, new)
             if old != new:
@@ -116,9 +117,11 @@ def digest(log: str, paths: list[str], aliases: dict[str, str] | None = None) ->
         commits_by[who] += 1
         span = seen_by.setdefault(who, [month, month])
         span[0], span[1] = min(span[0], month), max(span[1], month)
+        if changed > MAX_TOGETHER:
+            continue
         for file in files:
             touched[file] += 1
-        if 1 < len(files) <= MAX_TOGETHER:
+        if len(files) > 1:
             ordered = sorted(files)
             share = 1 / (len(files) - 1)  # a two-file commit ties them closest
             for i, a in enumerate(ordered):
@@ -167,7 +170,7 @@ def assemble(people, raw, commits_by, seen_by, pairs, touched, total) -> History
     scored = []
     for (a, b), (n, closeness) in pairs.items():
         if n >= MIN_TOGETHER:
-            # Of the commits that touched either file, the share that touched both.
+            # Of the commits that touched either file, sweeps aside, the share with both.
             share = n / (touched[a] + touched[b] - n)
             scored.append((share * closeness ** 0.5, (a, b, int(n), round(share, 3))))
     scored.sort(key=lambda t: (-t[0], t[1]))

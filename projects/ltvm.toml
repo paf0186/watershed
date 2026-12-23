@@ -113,7 +113,7 @@ step = [
   { at = "ltvm_pkg/suite_queue.py:cmd_suite_queue", say = "Read the options, or the saved state of a queue that is being resumed." },
   { at = "ltvm_pkg/suite_plan.py:plan", say = "Each suite is cut into jobs of a chosen length, using how long every subtest took before." },
   { at = "ltvm_pkg/suite_queue.py:Queue.run", jump = true, say = "The main loop. It hands out work while there are jobs and room on the host." },
-  { at = "ltvm_pkg/suite_queue.py:Queue.worker", say = "One thread for each machine. It makes the machine, runs one job after another on it, and destroys it." },
+  { at = "ltvm_pkg/suite_queue.py:Queue.worker", jump = true, say = "The loop starts one thread for each machine. The thread makes the machine, runs one job after another on it, and destroys it." },
   { at = "ltvm_pkg/suite_queue.py:Queue.launch", say = "Start the next job on this machine." },
   { at = "ltvm_pkg/suite_run.py:start", say = "A script is copied into the guest and started there on its own, so that a lost connection does not stop the test." },
   { at = "ltvm_pkg/suite_queue.py:Queue.follow", jump = true, say = "The worker follows the job. It notices a crash, a hang or a machine that stopped answering." },

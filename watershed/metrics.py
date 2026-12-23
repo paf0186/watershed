@@ -34,12 +34,11 @@ def file_links(graph: Graph) -> dict[tuple[int, int, int], int]:
 def layer_links(graph: Graph, dull: list[bool], quiet: list[bool]) -> dict:
     """File-to-file weights for deciding who sits above whom.
 
-    Differs from what is drawn in three ways, each of which hides the layering:
+    Differs from what is drawn in two ways, each of which hides the layering:
     - A function that calls through a table (`dt_write` -> `->dbo_write`) is a door,
       not a layer: its callers count as calling the implementations.
     - A helper called from everywhere puts every caller one step above it, which says
       nothing about them.  Links into popular files count for less.
-    - Tests (`quiet` files) call into every layer; they take a level but give none.
     """
     doors: dict[int, set[int]] = defaultdict(set)
     for caller, target, _line, _flags, _ctrl, kind in graph.sites:
@@ -59,42 +58,58 @@ def layer_links(graph: Graph, dull: list[bool], quiet: list[bool]) -> dict:
                     raw[a, graph.func_file[impl]] += WEIGHT[INDIRECT] / len(beyond)
             else:
                 raw[a, graph.func_file[callee]] += weight
-    callers = Counter(b for a, b in raw if a != b)
-    out = {}
-    for (a, b), n in raw.items():
-        if a != b:
-            out[a, b] = float(np.log1p(n) / callers[b] ** 0.75) * (0.02 if quiet[a] else 1)
-    called = {b for _, b in out} | {a for a, _ in out}
+    callers = Counter(b for a, b in raw if a != b and not quiet[a])
+    out = {(a, b): float(np.log1p(n) / max(1, callers[b]) ** 0.75)
+           for (a, b), n in raw.items() if a != b}
+    # What calls place. Tests do not place the code that they call.
+    called = {f for a, b in out for f in (a, b) if quiet[f] or not (quiet[a] or quiet[b])}
     for a, b in graph.includes:
         # A header of declarations has no calls to place it; its includers do.
         if b not in called or a not in called:
-            out[a, b] = out.get((a, b), 0) + INCLUDE_WEIGHT * (0.02 if quiet[a] else 1)
+            out[a, b] = out.get((a, b), 0) + INCLUDE_WEIGHT
     return out
 
 
-def levels(count: int, weights: dict[tuple[int, int], float]) -> tuple[np.ndarray, float]:
+def levels(count: int, weights: dict[tuple[int, int], float],
+           later: list[bool] | None = None) -> np.ndarray:
     """A height for every file such that calls run downhill, one step per call.
 
     These are the trophic levels of MacKay, Johnson and Sansom, "How directed is a
     directed network?" (2020): minimise sum w (h[caller] - h[callee] - 1)^2.  Unlike
     longest-path depth they are defined with cycles, and one odd call moves little.
 
-    Returns the levels, and how well they fit: 1 when every call drops exactly one
-    level, 0 when calls run every way.
+    The files marked `later`, such as tests, are placed around the others afterwards,
+    so they move none of them.
     """
+    h = np.zeros(count)
+    late = np.zeros(count, dtype=bool) if later is None else np.asarray(later, dtype=bool)
     if not weights:
-        return np.zeros(count), 0.0
+        return h
     pairs = np.array(list(weights), dtype=np.int64)
     w = np.array(list(weights.values()))
-    a, b = pairs[:, 0], pairs[:, 1]
-    out = np.bincount(a, w, count)
-    into = np.bincount(b, w, count)
-    both = coo_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(count, count)).tocsc()
-    # The small term holds each separate piece near zero, where it is otherwise free.
-    system = diags(out + into) - both + 1e-4 * identity(count)
-    h = np.asarray(spsolve(system.tocsc(), out - into))
-    misfit = float(np.sum(w * (h[a] - h[b] - 1) ** 2) / np.sum(w))
-    return h, max(0.0, 1.0 - misfit)
+    of_late = late[pairs].any(axis=1)
+    for links, free in ((~of_late, ~late), (of_late, late)):
+        if not links.any():
+            continue
+        (a, b), v = pairs[links].T, w[links]
+        out, into = np.bincount(a, v, count), np.bincount(b, v, count)
+        both = coo_matrix((np.r_[v, v], (np.r_[a, b], np.r_[b, a])),
+                          shape=(count, count)).tocsr()
+        # The small term holds each separate piece near zero, where it is otherwise free.
+        system = (diags(out + into) - both + 1e-4 * identity(count)).tocsr()
+        known = (out - into) + both @ np.where(free, 0, h)
+        h[free] = spsolve(system[free][:, free].tocsc(), known[free])
+    return h
+
+
+def downhill(h: np.ndarray, links: dict[tuple[int, int, int], int], quiet: list[bool]) -> float:
+    """The share of the calls between files that go from a higher file to a lower one."""
+    down = total = 0
+    for (a, b, kind), n in links.items():
+        if kind != REFERENCE and not quiet[a] and not quiet[b]:
+            total += n
+            down += n * bool(h[a] > h[b])
+    return down / total if total else 0.0
 
 
 def relief(h: np.ndarray, sample: np.ndarray, linked: np.ndarray) -> np.ndarray:
@@ -117,20 +132,24 @@ def relief(h: np.ndarray, sample: np.ndarray, linked: np.ndarray) -> np.ndarray:
 SHORT, POPULAR = 12, 10  # lines, and callers, of what counts as an accessor
 
 
-def plumbing(graph: Graph, patterns: list[str]) -> list[bool]:
+def plumbing(graph: Graph, patterns: list[str], quiet: list[bool]) -> list[bool]:
     """Functions that say nothing about where control goes: logging, assertions, locks.
 
     Those the project names, any called from over 4% of all files, and short ones that
-    many call and that call nothing in turn, such as accessors.
+    many call and that call nothing in turn, such as accessors.  Calls from tests, which
+    are `quiet` files, do not count.
     """
     named = re.compile("|".join(f"(?:{p})" for p in patterns)) if patterns else None
     files, callers, callees = defaultdict(set), defaultdict(set), defaultdict(set)
-    for caller, target, *_ in graph.sites:
-        if target >= 0:
+    sites = [s for s in graph.sites if not quiet[graph.func_file[s[0]]]]
+    for caller, target, *_ in sites:
+        if target < 0:
+            callees[caller].update(graph.slots[-1 - target].impls)
+        else:
             files[target].add(graph.func_file[caller])
             callers[target].add(caller)
             callees[caller].add(target)
-    coded = len({graph.func_file[c] for c, *_ in graph.sites}) or 1
+    coded = len({graph.func_file[c] for c, *_ in sites}) or 1
     limit = max(25, 0.04 * coded)
     dull = [bool(named and named.fullmatch(f.name)) or len(files[i]) > limit
             for i, f in enumerate(graph.funcs)]

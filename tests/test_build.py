@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from watershed import cli, config, history
+from watershed import cli, config, history, source
 
 FILES = {
     "src/app.py": "from src.core import work\ndef main():\n    work()\nmain()\n",
@@ -82,6 +82,34 @@ def test_a_tour_step_no_call_reaches_must_say_so(project):
     assert project(back + "jump = true\n")["core"]["tours"][0]["steps"][1]["jump"]
 
 
+def test_a_mention_is_not_a_call_for_a_tour(project):
+    project.repo("more", {"src/app.py": "from src.core import work\ndef main():\n"
+                                        "    return later(work)\ndef later(f):\n    pass\n"})
+    with pytest.raises(SystemExit, match="no calls lead from main to work"):
+        project(TOUR)
+
+
+def test_a_project_with_nothing_to_read_says_so(project):
+    with pytest.raises(SystemExit, match="no text files"):
+        project('exclude = ["*"]\n')
+
+
+def test_a_clone_is_never_used_for_another_address(tmp_path, monkeypatch):
+    monkeypatch.setattr(source, "CACHE", tmp_path / "cache")
+    commits = []
+    for name in ("a", "b"):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / name).write_text(name)
+        for args in (["init", "-q"], ["add", "."], [
+                "-c", "user.name=A", "-c", "user.email=a@example.org", "-c",
+                "commit.gpgsign=false", "commit", "-qm", name]):
+            source.git(folder, *args)
+        here = source.checkout(config.Project("same", "Same", repo=str(folder)))
+        commits.append(here.files())
+    assert commits == [["a"], ["b"]]
+
+
 def test_config_mistakes_are_named(project):
     with pytest.raises(SystemExit, match="unknown key subsytem"):
         project("[[subsytem]]\nlabel = 'x'\n")
@@ -104,6 +132,15 @@ def test_history_follows_renames_and_joins_one_person_s_addresses(project):
     assert (paths[pair["a"][0]], paths[pair["b"][0]], pair["n"][0]) == (
         "src/app.py", "src/engine.py", 5)  # with the first commit
     assert "@" not in json.dumps(past)
+
+
+def test_sweeps_count_for_neither_side_of_a_share():
+    def entry(*paths):
+        return "\x01Ann\x02a@example.org\x021700000000\n\n" + "".join(
+            f"1\t1\t{p}\n" for p in paths)
+    small, sweep = entry("a", "b") * 4, entry("a", "b", *(f"gone{i}" for i in range(19)))
+    past = history.digest(sweep + small, ["a", "b"])
+    assert past.together == [(0, 1, 4, 1.0)]
 
 
 def test_rename_forms():

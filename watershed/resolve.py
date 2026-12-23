@@ -6,6 +6,8 @@ Nothing here runs or compiles the code, so every link carries how it was found
 
 from __future__ import annotations
 
+import posixpath
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -70,6 +72,11 @@ class Graph:
     includes: list[tuple[int, int]] = field(default_factory=list)
 
 
+def family(lang: str) -> str:
+    """Languages that call each other's functions by name."""
+    return "javascript" if lang == "typescript" else lang
+
+
 class Resolver:
     def __init__(self, files: list[FileFacts], message: Message | None = None):
         self.graph = Graph(files)
@@ -78,7 +85,8 @@ class Resolver:
         self.ids: list[dict[int, int]] = []  # per file: local func index -> global id
         self.by_name: dict[tuple[str, str], list[int]] = defaultdict(list)
         self.in_file: list[dict[str, int]] = []  # per file: name or qualname -> id
-        self.slot_ids: dict[tuple[int, str], int] = {}
+        self.slot_ids: dict[tuple, int] = {}
+        self.unused: set[tuple[int, int]] = set()  # (file, local) of the shorter variants
         self.classes: dict[str, list[tuple[int, str]]] = defaultdict(list)
         self.modules: dict[str, list[int]] = defaultdict(list)
         self.includes: list[list[int]] = [[] for _ in files]
@@ -96,7 +104,8 @@ class Resolver:
         for index, facts in enumerate(self.graph.files):
             resolve = getattr(self, f"resolve_{facts.lang}", self.resolve_plain)
             for call in facts.calls:
-                self.site(index, facts, call, resolve)
+                if (index, call.func) not in self.unused:
+                    self.site(index, facts, call, resolve)
         self.prune()
         return self.graph
 
@@ -106,24 +115,28 @@ class Resolver:
         graph = self.graph
         for index, facts in enumerate(graph.files):
             ids, names = {}, {}
-            # Two definitions under one name are #ifdef variants: keep the longer.
+            # In C two definitions under one name are #ifdef variants: keep the longer.
+            # Elsewhere they are two functions, such as a getter and its setter.
             best: dict[str, int] = {}
             for local, func in enumerate(facts.funcs):
                 other = best.get(func.qualname)
                 if other is None or self.length(func) > self.length(facts.funcs[other]):
                     best[func.qualname] = local
             for local, func in enumerate(facts.funcs):
-                if best[func.qualname] == local:
+                if best[func.qualname] == local or facts.lang != "c":
                     ids[local] = len(graph.funcs)
                     graph.funcs.append(func)
                     graph.func_file.append(index)
+                else:
+                    self.unused.add((index, local))
             for local, func in enumerate(facts.funcs):
-                gid = ids.setdefault(local, ids[best[func.qualname]])
+                gid = ids[best[func.qualname]]
+                ids.setdefault(local, gid)
                 names.setdefault(func.qualname, gid)
                 if not func.owner:
                     names[func.name] = gid
                 if best[func.qualname] == local and func.kind != "toplevel":
-                    self.by_name[facts.lang, func.name].append(gid)
+                    self.by_name[family(facts.lang), func.name].append(gid)
             self.ids.append(ids)
             self.in_file.append(names)
             for cls in facts.bases:
@@ -153,6 +166,8 @@ class Resolver:
                 target = None
                 if facts.lang == "python":
                     target = self.module(index, module, name)
+                elif family(facts.lang) == "javascript":
+                    target = self.script(index, module)
                 elif module:
                     options = [i for i in by_base.get(module.rsplit("/", 1)[-1], ())
                                if self.graph.files[i].path.endswith(module.lstrip("./"))]
@@ -185,7 +200,7 @@ class Resolver:
                 if target is not None:
                     known = impls[assign.slot].get(target, "")
                     impls[assign.slot][target] = assign.table or known
-        called: dict[str, set[int]] = defaultdict(set)
+        called: dict[str, set[int]] = defaultdict(set)  # a field -> how many arguments
         for facts in self.graph.files:
             for call in facts.calls:
                 if call.kind == INDIRECT and not call.to:
@@ -197,18 +212,21 @@ class Resolver:
             if found and len(found) <= MOST:
                 impls[name].update({f: "" for f in found if f not in impls[name]})
         for name, targets in impls.items():
-            tables = {t for t in targets.values() if t}
-            fit = self.fitting(targets, called.get(name, set()))
-            if fit and len(tables) <= MAX_TABLES:
-                slot = self.slot(INDIRECT, name)
-                self.graph.slots[slot].impls = sorted(fit)
-                self.graph.slots[slot].table = " or ".join(sorted(tables))
-            else:
-                # Nothing here calls through this field, so whoever does is outside:
-                # these are the doors the kernel comes in by.
-                for target, table in targets.items():
-                    if table and not self.graph.funcs[target].entry:
-                        self.graph.funcs[target].entry = f"{table}.{name}"
+            # Tables of different kinds may share a field name: the number of arguments
+            # tells `ops->get_link(dev)` from the kernel's `->get_link(dentry, inode, done)`.
+            reached = set()
+            for count in sorted(called.get(name, ())):
+                fit = self.fitting(targets, {count})
+                tables = {targets[f] for f in fit if targets[f]}
+                if fit and len(tables) <= MAX_TABLES:
+                    slot = self.graph.slots[self.slot(INDIRECT, name, count)]
+                    slot.impls, slot.table = sorted(fit), " or ".join(sorted(tables))
+                    reached |= fit
+            # Nothing here calls the others through this field, so whoever does is outside:
+            # these are the doors the kernel comes in by.
+            for target, table in targets.items():
+                if table and target not in reached and not self.graph.funcs[target].entry:
+                    self.graph.funcs[target].entry = f"{table}.{name}"
 
     def fitting(self, funcs, counts: set[int]) -> set[int]:
         """Those that take as many arguments as some call through the pointer gives."""
@@ -225,7 +243,8 @@ class Resolver:
                     self.handle(name, target)
             for local, name, _line, is_case in facts.tokens:
                 target = self.ids[index][local]
-                if is_case and self.graph.funcs[target].name in self.message.case_handlers:
+                if is_case and (index, local) not in self.unused \
+                        and self.graph.funcs[target].name in self.message.case_handlers:
                     self.handle(name, target)
         for index, facts in enumerate(self.graph.files):
             if not matches(facts.path, self.message.senders):
@@ -235,6 +254,7 @@ class Resolver:
                 caller = self.ids[index][local]
                 slot = self.slot_ids.get((MESSAGE, name))
                 if is_case or slot is None or (caller, name) in seen \
+                        or (index, local) in self.unused \
                         or self.graph.funcs[caller].name in self.message.case_handlers:
                     continue
                 seen.add((caller, name))
@@ -247,8 +267,8 @@ class Resolver:
             slot.impls.append(target)
         self.graph.funcs[target].entry = f"{self.message.label} {name}"
 
-    def slot(self, kind: int, name: str) -> int:
-        key = (kind, name)
+    def slot(self, kind: int, name: str, args: int | None = None) -> int:
+        key = (kind, name) if args is None else (kind, name, args)
         if key not in self.slot_ids:
             self.slot_ids[key] = len(self.graph.slots)
             self.graph.slots.append(Slot(name, kind))
@@ -313,7 +333,7 @@ class Resolver:
         if call.kind == INDIRECT and call.to:
             return self.pointer(index, call)
         if call.kind == INDIRECT:
-            slot = self.slot_ids.get((INDIRECT, call.name))
+            slot = self.slot_ids.get((INDIRECT, call.name, call.args))
             if slot is not None:
                 return -1 - slot, INDIRECT
             return self.external(f"->{call.name}")
@@ -503,6 +523,34 @@ class Resolver:
             return sourced[0], DIRECT
         return self.pick(index, list(ids))
 
+    def script(self, index: int, module: str) -> int | None:
+        """The file that `import ... from "./name"` means."""
+        if not module.startswith("."):
+            return None
+        here = self.graph.files[index].path.rpartition("/")[0]
+        path = posixpath.normpath(posixpath.join(here, module))
+        bare = re.sub(r"\.[cm]?jsx?$", "", path)  # TypeScript is imported by the name it gets
+        tries = [path, *(base + end for base in (path, bare, f"{path}/index")
+                         for end in (".ts", ".tsx", ".js", ".jsx", ".mjs"))]
+        return next((self.path_index[t] for t in tries if t in self.path_index), None)
+
+    def resolve_javascript(self, index: int, facts: FileFacts, call: Call):
+        local = call.recv or call.name
+        if call.recv or call.name not in self.in_file[index]:
+            for name, module, item in facts.imports:
+                if name != local or (call.recv and item != "*"):
+                    continue
+                target = self.script(index, module)
+                if target is None:
+                    return self.external(call.name)
+                found = self.in_file[target].get(call.name if item == "*" else item)
+                if found is not None:
+                    return found, DIRECT
+                break
+        return self.resolve_plain(index, facts, call)
+
+    resolve_typescript = resolve_javascript
+
     def resolve_plain(self, index: int, facts: FileFacts, call: Call):
         func = facts.funcs[call.func]
         names = self.in_file[index]
@@ -514,16 +562,16 @@ class Resolver:
             if call.name in names:
                 return names[call.name], DIRECT
             imported = {local for local, _, _ in facts.imports}
-            ids = self.by_name.get((facts.lang, call.name), ())
+            ids = self.by_name.get((family(facts.lang), call.name), ())
             if call.name in imported or facts.lang in ("rust", "go"):
                 return self.pick(index, list(ids))
             return None, DIRECT
-        ids = self.by_name.get((facts.lang, call.name), ())
+        ids = self.by_name.get((family(facts.lang), call.name), ())
         owned = [i for i in ids
                  if self.graph.funcs[i].owner == call.recv.rsplit("::", 1)[-1]]
         if len(owned) == 1:
             return owned[0], DIRECT
-        return self.by_method_name(facts.lang, call)
+        return self.by_method_name(family(facts.lang), call)
 
     # -- tidying ------------------------------------------------------------
 
@@ -561,11 +609,11 @@ class Resolver:
         graph.func_file = [graph.func_file[g] for g in order]
         for slot in graph.slots:
             slot.impls = [renumber[i] for i in slot.impls if i in renumber]
-        graph.sites = sorted({
-            (renumber[a], renumber[b] if b >= 0 else b, *rest)
-            for a, b, *rest in graph.sites
-            if a in renumber and (b < 0 or b in renumber)
-        }, key=lambda s: (s[0], s[2], s[1]))
+        # In the order they are written: the sort keeps that within a line.
+        graph.sites = sorted(((renumber[a], renumber[b] if b >= 0 else b, *rest)
+                              for a, b, *rest in graph.sites
+                              if a in renumber and (b < 0 or b in renumber)),
+                             key=lambda s: (s[0], s[2]))
 
 
 def resolve(files: list[FileFacts], message: Message | None = None) -> Graph:

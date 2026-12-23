@@ -80,7 +80,7 @@ paths = ["*"]
 label = "RPC"
 name = "(?:OST|MDS|LDLM|MGS|OBD|FLD|SEQ|QUOTA|LLOG|OUT|LFSCK|SEC|BUT)_[A-Z_]+"
 handler_macro = "TGT_[A-Z]+_HDL\\w*"
-case_handlers = ["ldlm_callback_handler", "seq_handler"]
+case_handlers = ["ldlm_callback_handler", "ldlm_cancel_handler", "seq_handler"]
 senders = [
   "lustre/osc/*", "lustre/mdc/*", "lustre/osp/*", "lustre/mgc/*", "lustre/ldlm/*", "lustre/ptlrpc/*",
   "lustre/fid/*", "lustre/fld/*", "lustre/lmv/*", "lustre/quota/*", "lustre/lfsck/*",

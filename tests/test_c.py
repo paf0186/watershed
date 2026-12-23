@@ -93,12 +93,27 @@ def test_ifdef_variants_are_one_function(index):
     assert ix.graph.funcs[ix.func("f")].end == 5
 
 
+def test_the_shorter_variant_leaves_no_calls_behind(index):
+    ix = index({"a.c": "int old(void){return 0;}\nint new(void){return 0;}\n#ifdef X\n"
+                       "int f(void){ return old(); }\n#else\nint f(void)\n{\n"
+                       "\treturn new();\n}\n#endif\n"})
+    assert set(ix.calls("f")) == {"new"}
+
+
+def test_every_call_is_kept_in_the_order_it_is_written(index):
+    ix = index({"a.c": "int a(void){return 0;}\nint b(void){return 0;}\n"
+                       "void f(void){ b(); a(); b(); }\n"})
+    names = [ix.graph.funcs[t].name for c, t, *_ in ix.graph.sites if c == ix.func("f")]
+    assert names == ["b", "a", "b"]
+
+
 def test_messages_link_the_sender_to_the_handler(index):
     rpc = Message("RPC", re.compile("OST_[A-Z]+"), ["osc/*"], re.compile(r"TGT_\w+"),
                   ["callback"])
     ix = index({
         "osc/osc.c": "int osc_read(void){ return pack(req, OST_READ); }\n"
-                     "int osc_name(int op){ switch(op){ case OST_READ: return 1; } return 0; }",
+                     "int osc_name(int op){ switch(op){ case OST_READ: return 1; } }\n"
+                     "int osc_late(int op){ if (op == OST_READ) return 1; return 0; }",
         "ofd/ofd.c": "static int ofd_read(void){return 0;}\n"
                      "struct h t[] = { TGT_HDL(FLAG | OTHER, OST_READ, ofd_read), };",
         "ldlm/l.c": "int callback(int op){ switch(op){ case OST_CANCEL: break; } return 0; }",
@@ -107,6 +122,7 @@ def test_messages_link_the_sender_to_the_handler(index):
     assert ix.calls("osc_read")["OST_READ"] == (MESSAGE, 0)
     assert ix.slot("OST_READ") == ["ofd_read"]
     assert "OST_READ" not in ix.calls("osc_name")
+    assert "OST_READ" not in ix.calls("osc_late"), "it looks at one that came in"
     assert ix.slot("OST_CANCEL") == ["callback"]
     assert ix.graph.funcs[ix.func("ofd_read")].entry == "RPC OST_READ"
 

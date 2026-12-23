@@ -24,7 +24,7 @@ Tables are stored by column, because that compresses well: `files.path[7]` and `
 | Field | Meaning |
 |---|---|
 | `web`, `raw` | Address of a file's page and of its text, with `{commit}` and `{path}`. Empty when there is none |
-| `fit` | 0 to 1: how well the calls between files fit the levels |
+| `fit` | 0 to 1: the share of the calls between code files that go from a higher file to a lower one |
 | `message` | What a request to another process is called, or empty |
 
 `subsystems`: `id`, `label`, `about`, `neutral`.
@@ -92,4 +92,4 @@ Flags add up: 1 in a loop, 2 on some branch only, 4 on an error path, 8 in clean
 
 `rows`: `file`, `who`, `month`, `n` commits, `lines` added and removed.
 
-`together`: files `a` and `b` changed in `n` commits in common. `share` is that number over the commits that changed either. Commits that touch more than 20 files are left out.
+`together`: files `a` and `b` changed in `n` commits in common. `share` is that number over the commits that changed either. Commits that touch more than 20 files count for neither.

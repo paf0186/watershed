@@ -85,6 +85,8 @@ def find(graph: Graph, at: str) -> int:
              and graph.files[graph.func_file[i]].path.endswith(path)]
     if not found:
         raise ConfigError(f"tour step {at!r}: no such function")
+    if len({graph.func_file[i] for i in found}) == 1:
+        found = [max(found, key=lambda i: graph.funcs[i].end - graph.funcs[i].start)]
     if len(found) > 1:
         code = [i for i in found if graph.funcs[i].kind != "macro"]
         found = code or found
@@ -118,7 +120,7 @@ def tours_for(project: Project, graph: Graph) -> list[dict]:
     """Tours with every step found in the code, and every hop between them checked."""
     calls: dict[int, list[int]] = defaultdict(list)
     for caller, target, _line, _flags, _ctrl, kind in graph.sites:
-        if kind != EXTERNAL:
+        if kind not in (EXTERNAL, REFERENCE):
             calls[caller].extend([target] if target >= 0 else graph.slots[-1 - target].impls)
     tours, problems = [], []
     for tour in project.tours:
@@ -150,16 +152,19 @@ def tours_for(project: Project, graph: Graph) -> list[dict]:
 
 def core(project: Project, checkout: Checkout, graph: Graph, history: History) -> dict:
     files, funcs = graph.files, graph.funcs
+    if not files:
+        raise ConfigError(f"{project.id}: no text files to index")
     subs, group = subsystems_for(project, graph)
     kinds = [KINDS.index(kind_of(f.path, f, project.tests)) for f in files]
     links = metrics.file_links(graph)
-    dull = metrics.plumbing(graph, project.plumbing)
     quiet = [k != KINDS.index("code") for k in kinds]
+    dull = metrics.plumbing(graph, project.plumbing, quiet)
     layers = metrics.layer_links(graph, dull, quiet)
-    heights, fit = metrics.levels(len(files), layers)
+    heights = metrics.levels(len(files), layers, quiet)
     linked = np.zeros(len(files), dtype=bool)
     for a, b in layers:
-        linked[a] = linked[b] = True
+        for f in (a, b):
+            linked[f] |= quiet[f] or not (quiet[a] or quiet[b])
     relief = metrics.relief(heights, linked & ~np.array(quiet), linked)
     groups = np.array(group)
     weight: Counter = Counter()
@@ -184,8 +189,8 @@ def core(project: Project, checkout: Checkout, graph: Graph, history: History) -
                     "date": checkout.date, "web": project.web,
                     "raw": raw_url(project.web), "repo": project.repo,
                     "built": datetime.now(UTC).strftime("%Y-%m-%d"),
-                    "fit": round(fit, 3), "message": project.message.label
-                    if project.message else ""},
+                    "fit": round(metrics.downhill(heights, links, quiet), 3),
+                    "message": project.message.label if project.message else ""},
         "subsystems": [{"id": s.id, "label": s.label, "about": s.about,
                         "neutral": s.neutral} for s in subs],
         "langs": langs, "kinds": KINDS, "linkKinds": KIND_NAMES,
