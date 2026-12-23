@@ -1,0 +1,71 @@
+name = "ltvm"
+description = "Builds and runs QEMU virtual machines for developing and testing Lustre"
+repo = "https://github.com/lustre-tools/lustre-test-vms.git"
+branch = "master"
+web = "https://github.com/lustre-tools/lustre-test-vms/blob/{commit}/{path}"
+exclude = [".beads/", "tests/goldens/", "tests/fixtures/", "uv.lock"]
+tests = ["tests/"]
+plumbing = ["die", "log", "_log", "say", "warn", "note", "_warn", "_note"]
+
+[people]
+paf0186 = "Patrick Farrell"
+
+[[subsystem]]
+label = "Tests"
+neutral = true
+paths = ["tests/"]
+
+[[subsystem]]
+label = "Command line"
+paths = ["ltvm", "ltvm_pkg/cli/", "ltvm_pkg/__init__.py", "ltvm_pkg/*completion.py", "ltvm_pkg/update_check.py", "ltvm_pkg/telemetry.py", "ltvm_pkg/version_info.py", "ltvm_pkg/skills.py", "ltvm_pkg/meta_schema.py"]
+about = "The ltvm command: one parser, and a module for each group of subcommands"
+
+[[subsystem]]
+label = "Flakes and bisects"
+paths = ["ltvm_pkg/suite_flake.py", "ltvm_pkg/flake_*.py", "ltvm_pkg/bisect*.py"]
+about = "Running a subtest until it fails, and finding the commit that broke it"
+
+[[subsystem]]
+label = "Test suites"
+paths = ["ltvm_pkg/suite_*.py", "ltvm_pkg/ltsh_*.py", "ltvm_pkg/random_order.py", "ltvm_pkg/run_record.py", "ltvm_pkg/wait*", "ltvm_pkg/mount_state.py", "ltvm_pkg/suite-data/"]
+about = "Planning, queueing and running Lustre's test suites over many machines"
+
+[[subsystem]]
+label = "Snapshots, forks and timewarp"
+paths = ["ltvm_pkg/mem_snapshot*.py", "ltvm_pkg/vm_fork.py", "ltvm_pkg/fork_*.py", "ltvm_pkg/timewarp.py", "timewarp/", "ltvm_pkg/whpx_snapshot.py"]
+about = "Saving and cloning running machines, and skipping their idle time"
+
+[[subsystem]]
+label = "Clusters"
+paths = ["ltvm_pkg/vm_cluster.py", "ltvm_pkg/cluster_*.py", "ltvm_pkg/whpx_failover.py", "ltvm_pkg/*krb5*"]
+about = "Several machines as one filesystem: roles, failover pairs, Kerberos"
+
+[[subsystem]]
+label = "Host capacity"
+paths = ["ltvm_pkg/mem_p*.py", "ltvm_pkg/mem_watch.py", "ltvm_pkg/queue_share.py", "ltvm_pkg/disk_*.py", "ltvm_pkg/build_budget.py", "ltvm_pkg/host_capacity.py", "ltvm_pkg/host_ksm.py", "ltvm_pkg/host_cpufreq.py", "ltvm_pkg/vcpu_pin.py", "ltvm_pkg/l3_bind.py", "ltvm_pkg/resource_estimate.py", "ltvm_pkg/guest_reclaim.py", "ltvm_pkg/page_reporting.py"]
+about = "Fitting as many machines on a host as its memory, CPUs and disk allow"
+
+[[subsystem]]
+label = "Networks and shared memory"
+paths = ["ltvm_pkg/vm_net.py", "ltvm_pkg/nic_*.py", "ltvm_pkg/bridge_addresses.py", "ltvm_pkg/shm*.py", "ltvm_pkg/whpx_shm.py", "shmrdma/", "ltvm_pkg/p2pmem.py", "ltvm_pkg/vfio.py", "ltvm_pkg/vhost_net.py"]
+about = "Bridges and NICs, and an RDMA device that works over shared memory"
+
+[[subsystem]]
+label = "Host setup"
+paths = ["ltvm_pkg/host_setup*.py", "ltvm_pkg/host_uninstall.py", "ltvm_pkg/host_firewall.py", "ltvm_pkg/host_subids.py", "ltvm_pkg/rootless.py", "ltvm_pkg/priv.py", "ltvm_pkg/paths.py", "ltvm_pkg/site_config.py", "ltvm_pkg/host-config/", "scripts/"]
+about = "ltvm install and doctor: QEMU, the bridge, DNS, groups"
+
+[[subsystem]]
+label = "Builds and artifacts"
+paths = ["ltvm_pkg/*build*.py", "ltvm_pkg/build_*", "ltvm_pkg/image_*.py", "ltvm_pkg/kernel_*.py", "ltvm_pkg/lustre_*.py", "ltvm_pkg/release_*.py", "ltvm_pkg/podman_*.py", "ltvm_pkg/storage.py", "ltvm_pkg/target_config.py", "ltvm_pkg/deploy.py", "ltvm_pkg/staging_sources.py", "ltvm_pkg/artifact_lock.py", "ltvm_pkg/local_install.py", "ltvm_pkg/lnd_deps.py", "ltvm_pkg/upstream_kernel.py", "ltvm_pkg/cross_compile.py"]
+about = "Kernels, images, Lustre and ZFS, built in containers and put on machines"
+
+[[subsystem]]
+label = "Machines"
+paths = ["ltvm_pkg/"]
+about = "Creating, starting, stopping and watching a QEMU machine"
+
+[[subsystem]]
+label = "Targets and docs"
+neutral = true
+paths = ["*"]

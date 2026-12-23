@@ -1,0 +1,123 @@
+"""A small repository, all the way to the files the page loads."""
+
+import json
+
+import pytest
+
+from watershed import cli, config, history
+
+FILES = {
+    "src/app.py": "from src.core import work\ndef main():\n    work()\nmain()\n",
+    "src/core.py": "def work():\n    return 1\n",
+    "tests/test_app.py": "from src.core import work\ndef test_it():\n    work()\n",
+    "README.md": "# hi\n",
+    "logo.png": "\0binary",
+}
+TOUR = """
+[[tour]]
+id = "t"
+title = "T"
+[[tour.step]]
+at = "main"
+say = "It starts."
+[[tour.step]]
+at = "work"
+say = "It works."
+"""
+
+
+@pytest.fixture
+def project(repo, tmp_path, monkeypatch):
+    repo("one", FILES)
+    folder = tmp_path / "projects"
+    (folder / "local").mkdir(parents=True)
+    monkeypatch.setattr(config, "PROJECTS", folder)
+    monkeypatch.setattr(cli, "PROJECTS", folder)
+    monkeypatch.setattr(history, "CACHE", tmp_path / "cache" / "src")
+
+    def write(extra=""):
+        (folder / "demo.toml").write_text(
+            f'name = "Demo"\npath = "{repo.root}"\ntests = ["tests/"]\n{extra}')
+        cli.main(["build", "--out", str(tmp_path / "out")])
+        return {f.stem: json.loads(f.read_text())
+                for f in (tmp_path / "out" / "demo").glob("*.json")}
+    write.repo, write.out = repo, tmp_path / "out"
+    return write
+
+
+def test_build(project):
+    data = project(TOUR)
+    core, files = data["core"], data["core"]["files"]
+    assert files["path"] == ["README.md", "src/app.py", "src/core.py", "tests/test_app.py"]
+    assert [core["kinds"][k] for k in files["kind"]] == ["docs", "code", "code", "test"]
+    level = dict(zip(files["path"], files["level"], strict=True))
+    assert level["src/app.py"] > level["src/core.py"]
+    names = core["funcs"]["name"]
+    assert [names[s["f"]] for s in core["tours"][0]["steps"]] == ["main", "work"]
+    assert core["funcs"]["entry"][str(names.index("main"))] == "program start"
+    calls = data["calls"]
+    assert sum(calls["count"]) == len(calls["target"]) == len(calls["line"])
+    assert len(calls["count"]) == len(names)
+    index = json.loads((project.out / "index.json").read_text())
+    assert index["projects"][0]["id"] == "demo"
+
+
+def test_every_column_is_as_long_as_its_table(project):
+    data = project()
+    for table in (data["core"]["files"], data["core"]["links"], data["history"]["rows"],
+                  data["history"]["together"]):
+        lengths = {k: len(v) // (3 if k.endswith("3d") else 1) for k, v in table.items()}
+        assert len(set(lengths.values())) == 1, lengths
+
+
+def test_a_tour_that_no_longer_matches_the_code_stops_the_build(project):
+    with pytest.raises(SystemExit, match="no such function"):
+        project(TOUR.replace('"work"', '"vanished"'))
+
+
+def test_a_tour_step_no_call_reaches_must_say_so(project):
+    back = TOUR.replace('"main"', '"X"').replace('"work"', '"main"').replace('"X"', '"work"')
+    with pytest.raises(SystemExit, match="no calls lead from work to main"):
+        project(back)
+    assert project(back + "jump = true\n")["core"]["tours"][0]["steps"][1]["jump"]
+
+
+def test_config_mistakes_are_named(project):
+    with pytest.raises(SystemExit, match="unknown key subsytem"):
+        project("[[subsytem]]\nlabel = 'x'\n")
+
+
+def test_history_follows_renames_and_joins_one_person_s_addresses(project):
+    repo = project.repo
+    for n in range(4):
+        repo(f"both {n}", {"src/app.py": f"# {n}\n", "src/core.py": f"# {n}\n"},
+             "Bob Roy <bob@work.example>", f"2024-0{n + 4}-01")
+    repo.git("mv", "src/core.py", "src/engine.py")
+    repo("move", {}, "Bob Roy <bob@home.example>", "2024-09-01")
+    past = project()["history"]
+    paths = json.loads((project.out / "demo" / "core.json").read_text())["files"]["path"]
+    assert {p["name"]: p["commits"] for p in past["people"]} == {"Bob Roy": 5, "Ann Lee": 1}
+    rows = past["rows"]
+    engine = paths.index("src/engine.py")
+    assert sum(n for f, n in zip(rows["file"], rows["n"], strict=True) if f == engine) == 6
+    pair = past["together"]
+    assert (paths[pair["a"][0]], paths[pair["b"][0]], pair["n"][0]) == (
+        "src/app.py", "src/engine.py", 5)  # with the first commit
+    assert "@" not in json.dumps(past)
+
+
+def test_rename_forms():
+    assert history.renamed("a/{b => c}/d.c") == ("a/b/d.c", "a/c/d.c")
+    assert history.renamed("a/{ => c}/d.c") == ("a/d.c", "a/c/d.c")
+    assert history.renamed("x => y") == ("x", "y")
+    assert history.renamed("plain") == ("plain", "plain")
+
+
+def test_add_keeps_local_paths_out_of_the_tracked_folder(project, tmp_path):
+    cli.main(["add", str(project.repo.root), "--name", "mine"])
+    assert (tmp_path / "projects" / "local" / "mine.toml").exists()
+    cli.main(["add", "https://github.com/a/b.git"])
+    assert 'web = "https://github.com/a/b/blob/{commit}/{path}"' in (
+        tmp_path / "projects" / "b.toml").read_text()
+    with pytest.raises(SystemExit, match="exists"):
+        cli.main(["add", "https://github.com/a/b.git"])

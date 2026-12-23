@@ -1,0 +1,86 @@
+name = "Lustre"
+description = "A parallel filesystem for Linux: kernel client, metadata and object servers, networking, and tools"
+repo = "https://github.com/lustre/lustre-release.git"
+branch = "master"
+web = "https://github.com/lustre/lustre-release/blob/{commit}/{path}"
+exclude = ["ldiskfs/kernel_patches/", "lustre/kernel_patches/", "lustre/tests/*.tgz"]
+tests = ["lustre/tests/", "lustre/kunit/", "rustreapi/*/tests/", "contrib/git-hooks/tests/"]
+
+# Everywhere, and never the point: shown only when asked for.
+plumbing = [
+  "C(DEBUG|ERROR|WARN|NETERR|INFO|EMERG)(_\\w+)?", "LCONSOLE\\w*", "DEBUG_REQ", "LDLM_(DEBUG|ERROR|WARN)\\w*",
+  "ENTRY", "EXIT", "RETURN\\w*", "GOTO", "LASSERT\\w*", "LBUG\\w*", "CLASSERT",
+  "(LIBCFS|OBD|OBDF?|OBP)_(V?ALLOC|FREE|SLAB)\\w*", "(CFS|OBD)_(FAIL|RACE|TIMEOUT)\\w*",
+  "list_\\w+", "hlist_\\w+", "atomic\\w*", "wait_event\\w*", "class_exp2\\w+", "lu_env_\\w+", "PFID|DFID|POSTID",
+]
+
+[[subsystem]]
+label = "Tests"
+neutral = true
+paths = ["lustre/tests/", "lustre/kunit/", "rustreapi/*/tests/*"]
+about = "sanity, recovery, conf-sanity and the framework that runs them"
+
+[[subsystem]]
+label = "Client filesystem"
+paths = ["lustre/llite/"]
+about = "llite: where Linux's VFS enters Lustre. Files, pages, readahead, inodes and mounts"
+
+[[subsystem]]
+label = "Client I/O and metadata"
+paths = ["lustre/lov/", "lustre/osc/", "lustre/lmv/", "lustre/mdc/", "lustre/mgc/", "lustre/obdecho/"]
+about = "lov and osc stripe data over object servers; lmv and mdc do the same for metadata"
+
+[[subsystem]]
+label = "RPC and locking"
+paths = ["lustre/ptlrpc/", "lustre/ldlm/"]
+about = "ptlrpc sends, retries and recovers requests; ldlm is the distributed lock manager"
+
+[[subsystem]]
+label = "Networking"
+paths = ["lnet/lnet/", "lnet/klnds/", "lnet/selftest/", "lnet/include/", "include/linux/lnet/", "include/uapi/linux/lnet/"]
+about = "LNet: routing and message delivery, and a driver for each kind of network"
+
+[[subsystem]]
+label = "Metadata server"
+paths = ["lustre/mdt/", "lustre/mdd/", "lustre/lod/", "lustre/osp/"]
+about = "mdt answers clients, mdd keeps the namespace, lod and osp reach the other targets"
+
+[[subsystem]]
+label = "Object server"
+paths = ["lustre/ofd/", "lustre/target/"]
+about = "ofd serves file data; target holds what every server shares"
+
+[[subsystem]]
+label = "Storage backends"
+paths = ["lustre/osd-ldiskfs/", "lustre/osd-zfs/", "lustre/osd-wbcfs/", "lustre/osd/", "ldiskfs/"]
+about = "One interface, dt_device, over ldiskfs, ZFS and memory"
+
+[[subsystem]]
+label = "Config, quota and checking"
+paths = ["lustre/mgs/", "lustre/quota/", "lustre/lfsck/", "lustre/fid/", "lustre/fld/"]
+about = "The management server, quota, lfsck, and the services that hand out and find FIDs"
+
+[[subsystem]]
+label = "Shared core"
+paths = ["lustre/obdclass/", "lustre/include/", "lustre/ec/", "lnet/libcfs/", "include/"]
+about = "Devices, objects, contexts, logs and headers used by everything above"
+
+[[subsystem]]
+label = "Userspace tools"
+paths = ["lustre/utils/", "lnet/utils/", "lib/", "rustreapi/", "lustre/scripts/"]
+about = "lfs, lctl, mount and mkfs, lnetctl, and the C and Rust libraries"
+
+[[subsystem]]
+label = "Build, docs and compatibility"
+neutral = true
+paths = ["*"]
+
+[message]
+label = "RPC"
+name = "(?:OST|MDS|LDLM|MGS|OBD|FLD|SEQ|QUOTA|LLOG|OUT|LFSCK|SEC|BUT)_[A-Z_]+"
+handler_macro = "TGT_[A-Z]+_HDL\\w*"
+case_handlers = ["ldlm_callback_handler", "seq_handler"]
+senders = [
+  "lustre/osc/*", "lustre/mdc/*", "lustre/osp/*", "lustre/mgc/*", "lustre/ldlm/*", "lustre/ptlrpc/*",
+  "lustre/fid/*", "lustre/fld/*", "lustre/lmv/*", "lustre/quota/*", "lustre/lfsck/*",
+]

@@ -1,0 +1,66 @@
+name = "LLM tools"
+description = "Command-line tools that let people and agents work with Gerrit, JIRA, CI and crash dumps"
+repo = "https://github.com/lustre-tools/llm_code_and_review_tools.git"
+branch = "main"
+web = "https://github.com/lustre-tools/llm_code_and_review_tools/blob/{commit}/{path}"
+exclude = ["lreview/model-comparison/", "*.gz", "jira_tool/data/"]
+tests = ["*/tests/*", "*/test_*.py", "test_*", "conftest.py"]
+plumbing = ["output_(success|error|result)", "_?log\\w*"]
+
+[people]
+paf0186 = "Patrick Farrell"
+
+[[subsystem]]
+label = "Tests"
+neutral = true
+paths = ["*/tests/*", "*/test_*.py", "test_*", "conftest.py"]
+
+[[subsystem]]
+label = "Gerrit CLI"
+paths = ["gerrit_cli/"]
+about = "gerrit, or gc: comments, reviews, uploads and patch series"
+
+[[subsystem]]
+label = "Gerrit dashboard"
+paths = ["gerrit_dashboard/"]
+about = "A web page of the changes that matter to you"
+
+[[subsystem]]
+label = "lreview"
+paths = ["lreview/"]
+about = "Patch review by language models"
+
+[[subsystem]]
+label = "JIRA"
+paths = ["jira_tool/"]
+about = "jira: search, read, comment on and create issues"
+
+[[subsystem]]
+label = "Maloo test results"
+paths = ["maloo_tool/"]
+about = "maloo: what failed in CI, and whether it is known"
+
+[[subsystem]]
+label = "Jenkins and Janitor"
+paths = ["jenkins_tool/", "janitor_tool/"]
+about = "Build results and logs from the two CI systems"
+
+[[subsystem]]
+label = "Crash analysis"
+paths = ["lustre_crash/", "lustre-drgn-tools/"]
+about = "drgn scripts that read a Lustre vmcore"
+
+[[subsystem]]
+label = "Patch workflow"
+paths = ["patch_shepherd/", "patchmap/", "pw_cli/", "release_priority/", "patch_watcher/"]
+about = "Following patches from upload to landing"
+
+[[subsystem]]
+label = "Shared library"
+paths = ["llm_tool_common/"]
+about = "Output, errors, config and telemetry that every tool uses"
+
+[[subsystem]]
+label = "Skills, docs and install"
+neutral = true
+paths = ["*"]
