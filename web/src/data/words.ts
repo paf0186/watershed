@@ -1,3 +1,4 @@
+import { Gradual } from "../spare.ts";
 import type { Model } from "./model.ts";
 import { past } from "./past.ts";
 
@@ -29,17 +30,16 @@ export function split(name: string): string[] {
     .split(/[^a-z]+/).filter((w) => w.length > 1 && !LITTLE.has(w));
 }
 
-const cache = new WeakMap<Model, string[][]>();
-/** The words of each function's name, once each. */
-export function nameWords(m: Model): string[][] {
+const cache = new WeakMap<Model, Gradual<string[][]>>();
+export function gradualWords(m: Model): Gradual<string[][]> {
   let out = cache.get(m);
-  if (!out) {
-    const none: string[] = [];
-    out = m.funcs.name.map((_, f) => (m.core.funcKinds[m.funcs.kind[f]] === "toplevel" ? none : [...new Set(split(m.funcName(f)))]));
-    cache.set(m, out);
-  }
+  const none: string[] = [];
+  if (!out) cache.set(m, out = new Gradual<string[][]>([], m.nFuncs, (f) =>
+    (m.core.funcKinds[m.funcs.kind[f]] === "toplevel" ? none : [...new Set(split(m.funcName(f)))])));
   return out;
 }
+/** The words of each function's name, once each. */
+export const nameWords = (m: Model): string[][] => gradualWords(m).all;
 
 const MOST = { words: 240, functions: 600, files: 400 };
 /** How many words of a cloud are read from afar. */
@@ -93,10 +93,11 @@ export function cloudWords(m: Model, of: CloudOf, by: CloudBy, shown: Uint8Array
       if (value > 0) out.push({ text: m.names[f], group: m.groupOf(f), size: 0, level: m.files.relief[f], file: f, func: null, value });
     }
   } else {
+    const callers = by === "callers" ? m.callerCounts.all : null, callees = by === "callees" ? m.calleeCounts.all : null;
     for (let f = 0; f < m.nFuncs; f++) {
       const file = m.fileOf(f);
       if (!shown[file] || m.plumbing[f] || m.core.funcKinds[m.funcs.kind[f]] === "toplevel") continue;
-      const value = by === "lines" ? m.funcs.len[f] : !m.calls ? 0 : by === "callees" ? m.callees(f).length : m.callers(f).length;
+      const value = by === "lines" ? m.funcs.len[f] : !m.calls ? 0 : (by === "callees" ? callees : callers)![f];
       if (value > 0) out.push({ text: m.funcs.name[f], group: m.groupOf(file), size: 0, level: m.files.relief[file], file, func: f, value });
     }
   }
@@ -114,8 +115,8 @@ export function using(m: Model, word: string, shown: Uint8Array): number[] {
   const out: number[] = [];
   nameWords(m).forEach((words, f) => { if (shown[m.fileOf(f)] && words.includes(word)) out.push(f); });
   if (!m.calls) return out;
-  const n = new Map(out.map((f) => [f, m.callers(f).length]));
-  return out.sort((a, b) => n.get(b)! - n.get(a)!);
+  const n = m.callerCounts.all;
+  return out.sort((a, b) => n[b] - n[a]);
 }
 
 /** Words that share a name with this one more often than chance would have it. */

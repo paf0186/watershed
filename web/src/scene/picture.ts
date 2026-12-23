@@ -14,9 +14,9 @@ export interface Key { label: string; colour: string; group?: number; person?: n
 /** What the colours mean now, for the key beside the picture. */
 export const key = signal<{ title: string; items: Key[]; ramp?: { from: string; to: string; colours: string[] } }>({
   title: "", items: [] });
-/** Counts for the calls that are drawn. */
 /** Files whose tops stand above the cover, as they are drawn. */
 export const above = signal<{ n: number; of: number } | null>(null);
+/** Counts for the calls that are drawn. */
 export const drawn = signal({ out: 0, in: 0, climb: 0 });
 
 const HOME = {
@@ -61,7 +61,9 @@ export class Picture {
     watch(() => { s.dark.value; s.theme.value; this.palette = readTheme(); this.stage.setTheme(this.palette); });
     watch(() => { if (s.model.value && s.model.value !== this.model) this.setModel(s.model.value); });
     watch(() => this.doLayout());
+    watch(() => this.doPaint());
     watch(() => this.doLook());
+    watch(() => this.doHover());
     watch(() => this.doTiles());
     watch(() => this.doFlows());
     watch(() => this.doTide());
@@ -80,7 +82,7 @@ export class Picture {
     });
     this.slots = colourSlots(model, this.ground, apart);
     this.tiles = functionTiles(model);
-    this.inView = null; this.layout = this.laid.value = null; this.framed = ""; this.bandsFor = null; this.digest = null;
+    this.inView = null; this.layout = this.laid.value = null; this.framed = ""; this.bandsFor = null; this.digest = null; this.hovered = -1;
     this.stage.reset(n + this.ground.length, this.tiles);
     this.labels.reset();
   }
@@ -142,15 +144,35 @@ export class Picture {
 
   // -- how things look -----------------------------------------------------
 
-  private doLook(): void {
-    const model = s.model.value, mode = s.colour.value, dark = s.dark.value, theme = s.theme.value;
-    const place = s.place.value, hover = s.hover.value, focus = s.focus.value, route = s.route.value;
-    const who = s.person.value, period = s.period.value, reach = s.reachNow.value;
-    const ready = s.historyReady.value; s.callsReady.value; s.shown.value; s.flows.value; void theme;
+  /** The colour of each file as three bytes, whatever is picked. */
+  private painted = signal<Uint8Array | null>(null);
+  private hovered = -1;
+
+  /** Colours by what the reader chose to see. Picking and pointing leave them alone, so those stay quick. */
+  private doPaint(): void {
+    const model = s.model.value, mode = s.colour.value, dark = s.dark.value, who = s.person.value, period = s.period.value;
+    const ready = s.historyReady.value; s.theme.value;
     if (!model || model !== this.model) return;
-    const n = model.nFiles, look = new Uint8Array(Math.ceil((this.blocks * 2) / 512) * 512 * 4);
-    const paint = this.painter(model, mode, dark, ready, who, period);
-    const people = who !== null && ready;
+    const paint = this.painter(model, mode, dark, ready, who, period), out = new Uint8Array(model.nFiles * 3);
+    for (let f = 0; f < model.nFiles; f++) { const c = paint(f); out[f * 3] = c[0] * 255; out[f * 3 + 1] = c[1] * 255; out[f * 3 + 2] = c[2] * 255; }
+    this.painted.value = out;
+  }
+
+  /** Marks the block under the pointer, and nothing else. */
+  private doHover(): void {
+    const at = s.hover.value?.file ?? -1, picked = s.place.peek()?.file ?? -1;
+    if (at === this.hovered) return;
+    if (this.hovered >= 0) this.stage.mark(this.hovered, this.hovered === picked ? 1 : 0);
+    if (at >= 0) this.stage.mark(at, at === picked ? 1 : 0.75);
+    this.hovered = at;
+  }
+
+  private doLook(): void {
+    const model = s.model.value, mode = s.colour.value, dark = s.dark.value, painted = this.painted.value;
+    const place = s.place.value, hover = s.hover.peek(), focus = s.focus.value, route = s.route.value;
+    const who = s.person.value, reach = s.reachNow.value, ready = s.historyReady.value; s.callsReady.value;
+    if (!model || model !== this.model || painted?.length !== model.nFiles * 3) return;
+    const n = model.nFiles, look = new Uint8Array(Math.ceil((this.blocks * 2) / 512) * 512 * 4), people = who !== null && ready;
     if ((mode === "changed" || people) && ready && this.bandsFor !== model) {
       this.stage.setBands(bands(model), n); this.bandsFor = model;
     }
@@ -162,20 +184,20 @@ export class Picture {
     if (place) { lit.add(place.file); for (const f of this.linked.keys()) lit.add(f); }
     const only = lit.size > (place ? 1 : 0) && (place !== null || !!reach || !!route);
 
-    const set = (i: number, c: RGB, presence: number, mark = 0, share = 0, band = 0) => {
-      look.set([c[0] * 255, c[1] * 255, c[2] * 255, presence * 255, mark * 255, share * 255, band * 255], i * 8);
-    };
     for (let f = 0; f < n; f++) {
       const inFocus = !focus.size || focus.has(model.groupOf(f));
       const presence = lit.has(f) ? 1 : !inFocus ? 0.06 : only ? 0.3 : 1;
       const mark = f === place?.file ? 1 : f === hover?.file ? 0.75 : 0;
-      set(f, paint(f), presence, mark, people ? this.digest!.share[f] : 0, people ? 0.5 : mode === "changed" && ready ? 1 : 0);
+      const i = f * 8;
+      look[i] = painted[f * 3]; look[i + 1] = painted[f * 3 + 1]; look[i + 2] = painted[f * 3 + 2]; look[i + 3] = presence * 255; look[i + 4] = mark * 255;
+      look[i + 5] = people ? this.digest!.share[f] * 255 : 0; look[i + 6] = people ? 127 : mode === "changed" && ready ? 255 : 0;
     }
     this.ground.forEach((p, i) => {
       const slot = this.slots[p.group], faint = focus.size && !focus.has(p.group);
       const base = slot < 0 ? this.palette.page : groupColour(slot, 0.1, dark);
       const c = mix(this.palette.page, dark ? base : mix(base, [1, 1, 1], 0.45), p.dir ? 0.4 : 0.26);
-      set(n + i, mode === "subsystem" ? c : mix(this.palette.page, this.palette.ink, p.dir ? 0.12 : 0.07), faint ? 0.3 : 1);
+      const [r, g, b] = mode === "subsystem" ? c : mix(this.palette.page, this.palette.ink, p.dir ? 0.12 : 0.07);
+      look.set([r * 255, g * 255, b * 255, (faint ? 0.3 : 1) * 255], (n + i) * 8);
     });
     this.stage.setLook(look, this.framed ? 160 : 0);
   }
@@ -327,12 +349,15 @@ export class Picture {
       for (const g of groupFlows(model, shown, focus))
         out.push(flow([g.a, 0.5, 0.5], [g.b, 0.5, 0.5], { width: Math.min(8, 1.4 + Math.sqrt(g.n) * 0.2), alpha: 0.72 }));
     } else if (mode === "all") {
-      const { a, b, n } = model.core.links;
+      const { a, b, n } = model.core.links, all: number[] = [];
       for (let i = 0; i < a.length; i++) {
         if (a[i] === b[i] || !shown[a[i]] || !shown[b[i]]) continue;
-        if (focus.size && !focus.has(model.groupOf(a[i])) && !focus.has(model.groupOf(b[i]))) continue;
-        out.push(flow([a[i], 0.5, 0.5], [b[i], 0.5, 0.5], { width: Math.min(4, 0.9 + Math.sqrt(n[i]) * 0.25), alpha: 0.28 }));
+        if (!focus.size || focus.has(model.groupOf(a[i])) || focus.has(model.groupOf(b[i]))) all.push(i);
       }
+      // The more there are, the fainter and thinner each one is, or they would cover the picture and each other.
+      const few = Math.min(1, Math.sqrt(600 / all.length));
+      for (const i of all) out.push(flow([a[i], 0.5, 0.5], [b[i], 0.5, 0.5], {
+        width: Math.max(1, few ** 0.5 * Math.min(4, 0.9 + Math.sqrt(n[i]) * 0.25)), alpha: Math.min(0.6, few * (0.28 + Math.sqrt(n[i]) * 0.04)) }));
     }
     drawn.value = count;
     this.stage.setFlows(out);

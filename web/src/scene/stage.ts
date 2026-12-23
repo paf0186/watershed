@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type { RGB } from "./colour.ts";
 import { STRIDE, type Layout } from "./layouts.ts";
+import { Pace } from "./pace.ts";
 import * as glsl from "./shaders.ts";
 
 export interface Flow {
@@ -76,6 +77,11 @@ export class Stage {
   private insets = { left: 0, right: 0, top: 0, bottom: 0 };
   private width = 1;
   private height = 1;
+  /** Pixels of the screen for each one of the page, and how many of them are drawn now. */
+  private ratio = 1;
+  private drawn = 1;
+  private pace = new Pace();
+  private rest = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -208,6 +214,13 @@ export class Stage {
     });
   }
 
+  /** Mark one block, at once and without touching the others. */
+  mark(block: number, much: number): void {
+    for (const bytes of [this.look, this.lookFrom, this.lookTo]) if (bytes.length) bytes[block * 8 + 4] = much * 255;
+    this.lookTexture.needsUpdate = true;
+    this.redraw();
+  }
+
   setTiles(paint: (states: Float32Array) => void): void {
     if (!this.tileState) return;
     paint(this.tileState.array as Float32Array);
@@ -314,8 +327,11 @@ export class Stage {
   private frame(now: number): void {
     this.asked = 0;
     const running = this.last && now - this.last < 100;
-    if (running) { this.frames.push(now - this.last); if (this.frames.length > 600) this.frames.shift(); }
+    if (running) { this.frames.push(now - this.last); if (this.frames.length > 600) this.frames.shift(); this.pace.frame(now - this.last); }
     this.last = now;
+    this.setPixels(running ? this.ratio * this.pace.scale : this.ratio);
+    clearTimeout(this.rest);
+    if (this.drawn < this.ratio) this.rest = window.setTimeout(() => this.redraw(), 160);
     for (const [name, t] of [...this.tweens]) {
       const at = Math.min(1, Math.max(0, (now - t.from) / t.ms));
       t.step(at);
@@ -360,13 +376,20 @@ export class Stage {
   // -- camera --------------------------------------------------------------
 
   resize(width: number, height: number, ratio: number): void {
-    this.width = width; this.height = height;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    (this.uniforms.uView.value as THREE.Vector2).set(width * ratio, height * ratio);
-    this.uniforms.uRatio.value = ratio;
+    this.width = width; this.height = height; this.ratio = ratio; this.drawn = 0;
+    this.pace = new Pace();
+    this.setPixels(ratio);
     this.camera.aspect = width / height;
     this.offset();
+  }
+
+  private setPixels(ratio: number): void {
+    if (ratio === this.drawn) return;
+    this.drawn = ratio;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.width, this.height, false);
+    (this.uniforms.uView.value as THREE.Vector2).set(this.width * ratio, this.height * ratio);
+    this.uniforms.uRatio.value = ratio;
   }
 
   /** Room taken by panels at the sides: the middle of the picture is the middle of what is left. */
@@ -497,7 +520,7 @@ export class Stage {
   }
 
   dispose(): void {
-    cancelAnimationFrame(this.asked); this.asked = -1;
+    cancelAnimationFrame(this.asked); this.asked = -1; clearTimeout(this.rest);
     this.controls.dispose(); this.renderer.dispose();
   }
 }

@@ -50,9 +50,12 @@ The page should open in under a second and stay at 60 frames a second with all o
 - All files are one instanced mesh, all functions another, all streams a third. Positions are in a texture, so a change of view is one upload and the graphics card does the moving.
 - Nothing is drawn while nothing changes.
 - The first picture needs only `core.json`. Calls and history follow.
-- Word clouds are laid out in a worker.
+- Pointing at a block changes one byte of its colour, and nothing else is worked out again.
+- Word clouds are laid out in a worker and drawn by the graphics card. Each letter is kept once, as a map of the distance to its edge, which stays sharp at any size. So a zoom changes four numbers, however many words there are. The few words that stand out, and letters over 300 pixels, are drawn as text on a canvas in front.
+- What the views will need is prepared while nothing else happens: links between files, names in small letters, counts of callers, and letters. So the first click is as quick as the next.
+- When frames still come late, the 3D views draw fewer pixels while they move, and all of them again at rest. If that does not help, they stop doing it.
 
-On an M5 Mac at 1920 by 1080 with a pixel ratio of 2, Lustre's first picture came after 0.4 s, and turning the map with every call drawn took 17 ms a frame. Zooming the word cloud is the slowest, at 18 ms, with one frame in twenty over 28 ms.
+On an M5 Mac at 1600 by 1000 with a pixel ratio of 2, moving, zooming, pointing and clicking all kept to 17 ms a frame in every view of Lustre, which is all that a 60 Hz screen shows. With the processor slowed to a quarter they still did. The longest waits then were 50 to 80 ms: opening the Table, sorting 19,000 functions, and laying out another word cloud.
 
 ## Calls through pointers
 

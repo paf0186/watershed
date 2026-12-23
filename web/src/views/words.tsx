@@ -15,14 +15,14 @@ export let theWords: WordScene | null = null;
 
 /** Clouds of words, one for each subsystem. */
 export function Words() {
-  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), card = useRef<HTMLElement>(null), scene = useRef<WordScene | null>(null);
+  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), under = useRef<HTMLDivElement>(null), card = useRef<HTMLElement>(null), scene = useRef<WordScene | null>(null);
   const [over, setOver] = useState<Word | null>(null), [open, setOpen] = useState(innerWidth > 760), m = s.model.value!, of = s.cloudOf.value;
   const fit = () => {
     const { width, height } = box.current!.getBoundingClientRect();
     if (width && height) scene.current?.resize(width, height, Math.min(2, devicePixelRatio || 1), open && width >= 700 ? card.current!.offsetWidth + 24 : 0, width >= 700 ? 58 : 0, width >= 700 ? 0 : 46);
   };
   useEffect(() => {
-    theWords = scene.current = new WordScene(canvas.current!, setOver);
+    theWords = scene.current = new WordScene(canvas.current!, under.current!, setOver);
     return () => { scene.current?.dispose(); theWords = scene.current = null; };
   }, []);
   useLayoutEffect(() => {
@@ -33,6 +33,7 @@ export function Words() {
   }, [open]);
   useEffect(fit, []);
   return <div class="scene words" ref={box}>
+    <div ref={under} aria-hidden="true" />
     <canvas ref={canvas} tabIndex={0} role="application" aria-label={`${m.core.project.name} as clouds of words. Arrows move, plus and minus zoom. The Table view has names as text.`} />
     <aside ref={card} class={`card controls${open ? "" : " shut"}`} aria-label="What the words are">
       <button class="controls-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the key" : "Key and filters"}</button>

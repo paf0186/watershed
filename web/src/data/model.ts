@@ -1,3 +1,4 @@
+import { Gradual } from "../spare.ts";
 import type { Calls, Core, History } from "./types.ts";
 import { Kind } from "./types.ts";
 
@@ -31,6 +32,14 @@ export class Model {
   /** 0 for the highest call level, 1 for the lowest: `relief` turned into a rank. */
   readonly fileByPath: Map<string, number>;
 
+  /** Names in small letters, for looking through all of them: the function's own, and with its class. */
+  readonly lowNames: Gradual<string[]>;
+  readonly lowFullNames: Gradual<string[]>;
+  readonly lowPaths: string[];
+  /** How many functions call each one, and how many it calls. */
+  callerCounts = new Gradual(new Int32Array(0), 0, () => 0);
+  calleeCounts = this.callerCounts;
+
   calls: Calls | null = null;
   history: History | null = null;
   private callStart = new Int32Array(0);
@@ -55,6 +64,9 @@ export class Model {
     this.names = core.files.path.map((p) => p.slice(p.lastIndexOf("/") + 1));
     this.dirs = core.files.path.map((p) => p.slice(0, Math.max(0, p.lastIndexOf("/"))));
     this.fileByPath = new Map(core.files.path.map((p, i) => [p, i]));
+    this.lowPaths = core.files.path.map((p) => p.toLowerCase());
+    this.lowNames = new Gradual<string[]>([], this.nFuncs, (f) => this.funcs.name[f].toLowerCase());
+    this.lowFullNames = new Gradual<string[]>([], this.nFuncs, (f) => this.funcName(f).toLowerCase());
   }
 
   // -- names ---------------------------------------------------------------
@@ -147,6 +159,8 @@ export class Model {
     });
     this.callerStart = start; this.callerFunc = func; this.callerKind = kind;
     this.calls = calls;
+    this.callerCounts = new Gradual(new Int32Array(n), n, (f) => this.callers(f).length);
+    this.calleeCounts = new Gradual(new Int32Array(n), n, (f) => this.callees(f).length);
   }
 
   /** The calls a function makes, in the order they are written. */

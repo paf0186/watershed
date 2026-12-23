@@ -115,7 +115,7 @@ test("what a function reaches, and the path to another", async ({ page }) => {
 test("pick a word and see its functions", async ({ page }) => {
   await open(page, "#/sample/words");
   const at = await (await page.waitForFunction(() => (window as any).watershed.words?.look("disk"))).jsonValue();
-  const box = (await page.locator(".words canvas").boundingBox())!;
+  const box = (await page.getByRole("application").boundingBox())!;
   await page.mouse.click(box.x + at.x, box.y + at.y);
   await expect(page).toHaveURL(/word=disk/);
   await expect(panel(page)).toContainText("disk_write");
@@ -284,6 +284,13 @@ test("clusters with nothing in them say so, and the other views still work", asy
   expect(await look(page, (w) => w.picture.stage.camera.position.toArray().every(Number.isFinite))).toBe(true);
 });
 
+test("the places to start name the file of a program, not that a program starts there", async ({ page }) => {
+  await open(page, "#/sample/trace");
+  const mains = page.locator(".starts li").filter({ hasText: "main" });
+  await expect(mains.first()).toContainText(/main\S*\.\w+/);
+  await expect(page.locator(".starts")).not.toContainText("program start");
+});
+
 test("a stack trace can be passed on as a link", async ({ page }) => {
   await open(page, "#/sample/map?stack=app/main.c::app_write..core/io.c::io_write..store/disk.c::disk_write");
   await expect(panel(page).getByRole("region", { name: "Stack trace" })).toContainText("io_write");
@@ -311,4 +318,98 @@ test("a link puts what it names in the free part of the picture, as the keys do"
   const linked = await at(), edges = await look(page, (w) => w.picture.stage.edges);
   expect(walked.x).toBeGreaterThan(edges.left + 40);
   expect(linked.x).toBeGreaterThan(edges.left + 40);
+});
+
+test("a project whose source is private says so, and shows everything else", async ({ page }) => {
+  // The page's own machine may have the source, so this one is reached by another name.
+  const asked: string[] = [];
+  await page.route("http://watershed.example/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/source/")) asked.push(url.pathname);
+    await route.fulfill({ response: await page.request.get(url.pathname) });
+  });
+  await page.goto("http://watershed.example/#/closed/map?at=core/io.c::io_write");
+  await page.waitForFunction(() => (window as any).watershed?.state.callsReady.value);
+  await expect(panel(page)).toContainText("This project's source is not public");
+  await expect(panel(page)).toContainText("io_submit");
+  expect(asked).toEqual([]);
+});
+
+test("the header fits, whatever the width and the size of the text", async ({ page }) => {
+  await open(page);
+  // As many projects as the site has, with names as long.
+  await look(page, (w) => { const { index } = w.state, [one] = index.value.projects; index.value = { ...index.value, projects: ["Lustre", "ltvm", "LLM tools", "Patch Watcher"].map((name, i) => ({ ...one, id: i ? name : one.id, name })) }; });
+  for (const size of ["m", "xl"]) for (const width of [1900, 1500, 1400, 1300, 1200, 1100, 900]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((v) => { (window as any).watershed.state.textSize.value = v; }, size);
+    const out = await page.evaluate(() => [...document.querySelectorAll("header.top button, header.top a")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth || r.left < 0); }).length);
+    expect(out, `${width} pixels, text size ${size}`).toBe(0);
+  }
+});
+
+test.describe("quick to use", () => {
+  test("pointing at blocks marks them and does nothing else", async ({ page }) => {
+    await open(page);
+    await page.waitForTimeout(400);
+    await look(page, (w) => {
+      const { stage } = w.picture, seen = (w.seen = { looks: 0, layouts: 0, flows: 0, marks: 0 });
+      for (const [name, count] of [["setLook", "looks"], ["setLayout", "layouts"], ["setFlows", "flows"], ["mark", "marks"]] as const) {
+        const real = stage[name].bind(stage);
+        stage[name] = (...all: unknown[]) => { seen[count]++; return real(...all); };
+      }
+    });
+    const box = (await page.locator(".scene canvas").first().boundingBox())!;
+    for (let i = 0; i < 40; i++) await page.mouse.move(box.x + box.width * (0.35 + i * 0.01), box.y + box.height * (0.45 + Math.sin(i / 4) * 0.12));
+    await expect.poll(() => look(page, (w) => w.seen.marks)).toBeGreaterThan(1);
+    expect(await look(page, (w) => w.seen)).toMatchObject({ looks: 0, layouts: 0, flows: 0 });
+  });
+
+  test("a block under the pointer is marked, and only that one", async ({ page }) => {
+    await open(page);
+    const marked = () => look(page, (w) => { const { look: bytes } = w.picture.stage, out: number[][] = []; for (let f = 0; f < w.state.model.value.nFiles; f++) if (bytes[f * 8 + 4]) out.push([f, bytes[f * 8 + 4]]); return out; });
+    const point = (file: number | null) => page.evaluate((f) => { (window as any).watershed.state.hover.value = f === null ? null : { file: f, func: null }; }, file);
+    await point(2); expect(await marked()).toEqual([[2, 191]]);
+    await point(3); expect(await marked()).toEqual([[3, 191]]);
+    await look(page, (w) => w.state.select({ file: 3, func: null }));
+    await point(1); expect((await marked()).map(([f]) => f)).toEqual([1, 3]);
+    await point(null); expect(await marked()).toEqual([[3, 255]]);
+  });
+
+  test("Words makes one cloud when it opens, and moving it lays out nothing", async ({ page }) => {
+    await open(page, "#/sample/words");
+    await expect.poll(() => look(page, (w) => w.words.count)).toBeGreaterThan(8);
+    await page.waitForTimeout(400);
+    expect(await look(page, (w) => w.words.asks)).toBe(1);
+    const box = (await page.getByRole("application").boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -90);
+    await expect.poll(() => look(page, (w) => w.words.whole)).toBe(false);
+    expect(await look(page, (w) => w.words.asks)).toBe(1);
+  });
+
+  test("the graphics card draws the words where the pointer finds them", async ({ page }) => {
+    await open(page, "#/sample/words");
+    await expect.poll(() => look(page, (w) => w.words.count)).toBeGreaterThan(8);
+    await page.waitForTimeout(200);
+    const share = await look(page, (w) => {
+      const v = w.words, { gl, canvas } = v.type;
+      v.draw(performance.now() + 5000);
+      const p = [...v.placed].sort((a, b) => b.font - a.font)[0], k = v.at.k * v.view.ratio, wide = Math.floor(p.w * k), tall = Math.floor(p.h * k);
+      const x = Math.round((v.at.x + (p.x - p.w / 2) * v.at.k) * v.view.ratio), y = canvas.height - Math.round((v.at.y + (p.y + p.h / 2) * v.at.k) * v.view.ratio), bytes = new Uint8Array(wide * tall * 4);
+      gl.readPixels(x, y, wide, tall, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      let bright = 0;
+      for (let i = 0; i < bytes.length; i += 4) if (bytes[i] + bytes[i + 1] + bytes[i + 2] > 330) bright++;
+      return bright / (wide * tall);
+    });
+    expect(share).toBeGreaterThan(0.15);
+    expect(share).toBeLessThan(0.8);
+  });
+
+  test("choosing a row of the table leaves the other rows alone", async ({ page }) => {
+    await open(page, "#/sample/table");
+    await look(page, (w) => { w.changed = new Set(); new MutationObserver((all) => all.forEach((m) => { const row = (m.target as Element).closest?.("tbody tr"); if (row) w.changed.add(row); })).observe(document.querySelector(".table tbody")!, { attributes: true, childList: true, subtree: true, characterData: true }); });
+    await page.getByRole("row").nth(3).getByRole("button").click();
+    await expect(page.locator(".table tr.on")).toHaveCount(1);
+    expect(await look(page, (w) => w.changed.size)).toBe(1);
+  });
 });

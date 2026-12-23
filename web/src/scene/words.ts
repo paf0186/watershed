@@ -1,24 +1,31 @@
-import { effect } from "@preact/signals";
+import { effect, signal } from "@preact/signals";
 import { plates, colourSlots } from "./layouts.ts";
 import { apart, groupColour, parse, textColour, type RGB } from "./colour.ts";
 import type { Cloud, Ink, Placed } from "./cloud.ts";
 import type { Made, Order } from "./cloud.worker.ts";
 import { wrap } from "./labels.ts";
 import { css } from "./picture.ts";
+import { FAMILY as FONT, font, measure, type as graphics, type Type } from "./type.ts";
 import { past } from "../data/past.ts";
 import type { Model } from "../data/model.ts";
 import { cloudWords, company, LEAD, nameWords, type Word } from "../data/words.ts";
 import * as s from "../state.ts";
 
-const FONT = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
-const PLAIN = `600 48px ${FONT}`, BOLD = `700 48px ${FONT}`;
+const PLAIN = `600 48px ${FONT}`, MIDDLE = `650 48px ${FONT}`, BOLD = `700 48px ${FONT}`;
 const GRID = 40;
 /** Letters smaller than this many pixels are not drawn, and fade in up to the second. */
 const LEAST = 8.5, CLEAR = 12;
+/** Letters larger than this many pixels of the screen are drawn as outlines, in front. There is only room for a few. */
+const MOST = 300;
 
-/** The Words view: names as clouds on a canvas. The nearer you come, the more of them there are. */
+/**
+ * The Words view: names as clouds. The nearer you come, the more of them there are. The graphics card
+ * draws them, and a canvas in front of it has the few that stand out. Without WebGL that canvas has them all.
+ */
 export class WordScene {
   private pen: CanvasRenderingContext2D;
+  private type: Type | null = null;
+  private tints: { page: RGB; ink: RGB; water: RGB; caller: RGB; inks: string[]; strong: string[] } | null = null;
   private words: Word[] = [];
   private placed: Placed[] = [];
   private cloud: Cloud | null = null;
@@ -42,6 +49,8 @@ export class WordScene {
   private moved = 0;
   private worker = new Worker(new URL("./cloud.worker.ts", import.meta.url), { type: "module" });
   private asks = 0;
+  /** The page has its font. Without it, words would be measured in another. */
+  private lettered = signal(false);
   private waiting: (made: Made) => void = () => {};
   /** When each word appears: the biggest first. */
   private turn = new Map<number, number>();
@@ -50,10 +59,13 @@ export class WordScene {
   private titles: { group: number; x: number; y: number; w: number; h: number }[] = [];
   hoverWord = -1;
 
-  constructor(readonly canvas: HTMLCanvasElement, private onHover: (word: Word | null) => void) {
+  constructor(readonly canvas: HTMLCanvasElement, under: HTMLElement, private onHover: (word: Word | null) => void) {
     this.pen = canvas.getContext("2d")!;
+    this.type = graphics();
+    if (this.type) { this.type.lost = () => { this.type = null; this.redraw(); }; under.append(this.type.canvas); }
+    this.stops.push(() => this.type?.rest());
     this.worker.onmessage = (e: MessageEvent<Made>) => this.waiting(e.data);
-    this.stops.push(() => this.worker.terminate(), effect(() => this.build()), effect(() => this.light()), effect(() => { s.dark.value; s.theme.value; this.wash = null; this.redraw(); }));
+    this.stops.push(() => this.worker.terminate(), effect(() => this.build()), effect(() => this.light()), effect(() => { s.dark.value; s.theme.value; this.wash = this.tints = null; this.redraw(); }));
     const on = <K extends keyof HTMLElementEventMap>(type: K, run: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(type, run, options);
       this.stops.push(() => canvas.removeEventListener(type, run));
@@ -76,7 +88,8 @@ export class WordScene {
       else if (e.key === "h" || e.key === "Home") this.home(); else return;
       e.preventDefault();
     });
-    void document.fonts?.ready.then(() => { this.inks.clear(); this.build(); });
+    if (document.fonts.check(BOLD)) this.lettered.value = true;
+    else void font().then(() => { this.inks.clear(); this.lettered.value = true; });
   }
 
   dispose(): void { this.stops.forEach((stop) => stop()); cancelAnimationFrame(this.asked); this.asked = -1; }
@@ -85,11 +98,7 @@ export class WordScene {
 
   private ink = (text: string): Ink => {
     let ink = this.inks.get(text);
-    if (!ink) {
-      this.pen.font = `650 100px ${FONT}`;
-      const m = this.pen.measureText(text);
-      this.inks.set(text, ink = { w: m.width / 100, up: m.actualBoundingBoxAscent / 100, down: m.actualBoundingBoxDescent / 100 });
-    }
+    if (!ink) this.inks.set(text, ink = measure(text));
     return ink;
   };
 
@@ -97,7 +106,7 @@ export class WordScene {
     const m = s.model.value, of = s.cloudOf.value, by = s.cloudBy.value, shown = s.shown.value, focus = s.focus.value;
     if (of === "functions") s.callsReady.value;
     if (of === "files" && by === "changes") s.historyReady.value;
-    if (!m || !this.view.width) return;
+    if (!this.lettered.value || !m || !this.view.width) return;
     if (this.model !== m) { this.model = m; this.slots = colourSlots(m, plates(m), apart); }
     const words = cloudWords(m, of, by, shown).filter((w) => !focus.size || focus.has(w.group));
     const sums = new Map<number, { weight: number; rank: number }>();
@@ -135,10 +144,18 @@ export class WordScene {
           if (list) list.push(i); else this.grid.set(id, [i]);
         }
     });
+    this.tints = null;  // another project may have other subsystems
+    this.type?.set(this.placed.map((p, i) => ({ text: words[p.word].text, group: words[p.word].group, x: p.x, y: p.y, font: p.font, base: p.base, delay: this.delay(this.turn.get(i)!) })));
     this.born = performance.now();
     this.light();
     this.fit();
   }
+
+  /** Milliseconds before a word shows, by its turn. */
+  private delay(turn: number): number { return 700 * Math.min(1, turn / 700) ** 0.6; }
+
+  /** The words in front are not drawn behind as well. */
+  private part(): void { this.type?.hide((i) => { const w = this.placed[i].word; return w === this.hoverWord || !!this.lit?.has(w); }); }
 
   /** The words that the choice is about: 3 is the choice itself, 2 what it calls, 1 what calls it. */
   private light(): void {
@@ -173,6 +190,7 @@ export class WordScene {
       this.words.forEach((w, i) => { if (share[w.file!] > 0.1) lit.set(i, 0); });
     }
     this.lit = lit.size ? lit : null;
+    this.part();
     this.redraw();
   }
 
@@ -241,6 +259,7 @@ export class WordScene {
     this.hoverWord = word;
     this.canvas.style.cursor = word >= 0 ? "pointer" : "";
     this.onHover(word >= 0 ? this.words[word] : null);
+    this.part();
     this.redraw();
   }
 
@@ -268,19 +287,23 @@ export class WordScene {
       this.at = { k, x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
       if (t >= 1) { this.at = to; this.goal = null; } else this.redraw();
     }
-    const { at, lit } = this, dark = s.dark.value, style = getComputedStyle(document.documentElement);
-    const colour = (name: string): RGB => parse(style.getPropertyValue(name)), page = colour("--land"), ink = colour("--text");
+    const { at, lit, cloud, type } = this, dark = s.dark.value, { page, ink, inks, strong } = this.tints ??= this.readTints(dark);
+    const age = s.still.value ? 1e6 : now - this.born, ground = cloud && { w: cloud.cols * cloud.cell, h: cloud.lines * cloud.cell };
+    if (cloud && !this.wash) { this.wash = this.paintWash(dark); type?.setGround(this.wash); }
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    pen.fillStyle = css(page); pen.fillRect(0, 0, width, height);
-
-    pen.imageSmoothingEnabled = true; pen.imageSmoothingQuality = "high";
-    if (this.cloud) pen.drawImage(this.wash ??= this.paintWash(dark), at.x, at.y, this.cloud.cols * this.cloud.cell * at.k, this.cloud.lines * this.cloud.cell * at.k);
-    if (lit) this.lines(lit, colour);
+    if (type) {
+      type.draw({ at, width, height, ratio, page, age, dim: lit ? 0.22 : 1, least: LEAST, most: MOST / ratio, clear: CLEAR, ground });
+      pen.clearRect(0, 0, width, height);
+    } else {
+      pen.fillStyle = css(page); pen.fillRect(0, 0, width, height);
+      pen.imageSmoothingEnabled = true; pen.imageSmoothingQuality = "high";
+      if (ground) pen.drawImage(this.wash!, at.x, at.y, ground.w * at.k, ground.h * at.k);
+    }
+    if (lit) this.lines(lit);
 
     pen.textAlign = "center"; pen.textBaseline = "alphabetic";
-    const age = s.still.value ? 1e6 : now - this.born, inks = this.slots.map((slot) => css(textColour(slot, dark)));
-    const strong = this.slots.map((slot) => css(textColour(slot, dark, true))), taken: number[][] = [];
-    let last = "", waiting = false;
+    const taken: number[][] = [];
+    let last = "", waiting = !!type && age < 960;
     let tint = "";
     const paint = (p: Placed, i: number, state: 0 | 1 | 2 | 3 | undefined) => {
       const px = p.font * at.k, x = at.x + p.x * at.k, y = at.y + p.y * at.k, word = this.words[p.word], over = p.word === this.hoverWord;
@@ -293,12 +316,12 @@ export class WordScene {
         if (taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) return;
         taken.push(box);
       } else if (bright) taken.push([x - wide / 2, y - tall / 2, x + wide / 2, y + tall / 2]);
-      const since = age - 700 * Math.min(1, i / 700) ** 0.6;
+      const since = age - this.delay(i);
       if (since < 260) waiting = true;
       const alpha = Math.min(1, Math.max(0, since / 260)) * (bright ? 1 : Math.min(1, ((size - LEAST) / (CLEAR - LEAST)) * 0.5 + 0.5)) * (lit && !bright ? 0.22 : 1);
       if (alpha <= 0) return;
       // One font for every size, scaled: a font of its own for each word is slow to set up.
-      const font = px > 24 || state === 3 ? BOLD : PLAIN, scale = (size / 48) * ratio;
+      const font = state === 3 || (!type && px > 24) ? BOLD : type ? MIDDLE : PLAIN, scale = (size / 48) * ratio;
       if (font !== last) pen.font = last = font;
       pen.globalAlpha = alpha;
       if (state === 3 || over || grow > 1) {
@@ -313,7 +336,7 @@ export class WordScene {
       pen.fillText(word.text, 0, 0);
       if (bright) pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
-    this.placed.forEach((p, i) => { if (!lit?.has(p.word) && p.word !== this.hoverWord) paint(p, this.turn.get(i)!, undefined); });
+    this.placed.forEach((p, i) => { if ((!type || p.font * at.k > MOST / ratio) && !lit?.has(p.word) && p.word !== this.hoverWord) paint(p, this.turn.get(i)!, undefined); });
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.names(css(page), css(ink), dark); last = tint = "";
     if (lit) for (const [w, state] of [...lit].sort((a, b) => b[1] - a[1])) { const i = this.where.get(w); if (i !== undefined && w !== this.hoverWord) paint(this.placed[i], 0, state); }
@@ -321,6 +344,13 @@ export class WordScene {
     if (over !== undefined) paint(this.placed[over], 0, lit?.get(this.hoverWord));
     pen.globalAlpha = 1;
     if (waiting) this.redraw();
+  }
+
+  private readTints(dark: boolean) {
+    const style = getComputedStyle(document.documentElement), get = (name: string) => parse(style.getPropertyValue(name));
+    this.type?.setInks(this.slots.map((slot) => textColour(slot, dark)));
+    return { page: get("--land"), ink: get("--text"), water: get("--water"), caller: get("--caller"),
+      inks: this.slots.map((slot) => css(textColour(slot, dark))), strong: this.slots.map((slot) => css(textColour(slot, dark, true))) };
   }
 
   /** The names of the subsystems stay the same size, and stay in view while their words are. */
@@ -356,10 +386,10 @@ export class WordScene {
   }
 
   /** From the choice to what it calls, and to it from what calls it. */
-  private lines(lit: Map<number, 0 | 1 | 2 | 3>, colour: (name: string) => RGB): void {
+  private lines(lit: Map<number, 0 | 1 | 2 | 3>): void {
     const { pen, at } = this, from = [...lit].find(([, state]) => state === 3)?.[0], hub = from === undefined ? undefined : this.placed[this.where.get(from)!];
     if (!hub || s.cloudOf.value === "words") return;
-    const water = css(colour("--water")), caller = css(colour("--caller"));
+    const water = css(this.tints!.water), caller = css(this.tints!.caller);
     for (const [w, state] of lit) {
       const p = this.placed[this.where.get(w) ?? -1];
       if (!p || (state !== 1 && state !== 2)) continue;

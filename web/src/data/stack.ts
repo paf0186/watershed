@@ -77,6 +77,6 @@ function resolve(model: Model, name: string, file: string): { func: number | nul
   }
   // Prefer code over tests, then the one that most callers know.
   found = [...found].sort((a, b) => model.files.kind[model.fileOf(a)] - model.files.kind[model.fileOf(b)]
-    || model.callers(b).length - model.callers(a).length);
+    || model.callerCounts.all[b] - model.callerCounts.all[a]);
   return { func: found[0] ?? null, others: Math.max(0, found.length - 1) };
 }
