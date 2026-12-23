@@ -109,10 +109,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         path = urllib.parse.unquote(self.path.split("?", 1)[0])
         match = re.fullmatch(r"/source/([\w.-]+)/(.+)", path)
-        if match:
-            self.send_source(*match.groups())
-        else:
-            super().do_GET()
+        try:
+            if match:
+                self.send_source(*match.groups())
+            else:
+                super().do_GET()
+        except ConnectionError:
+            self.close_connection = True  # the reader went to another page meanwhile
 
     def send_source(self, name: str, path: str) -> None:
         try:

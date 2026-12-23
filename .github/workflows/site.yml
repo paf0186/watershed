@@ -27,6 +27,10 @@ jobs:
   page:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     defaults:
       run:
         working-directory: web
@@ -41,12 +45,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npx playwright test
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.browser }}
           path: web/test-results
 
   # Reads the projects' newest code, so the site is as new as its last build.

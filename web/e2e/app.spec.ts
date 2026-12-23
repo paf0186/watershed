@@ -153,7 +153,7 @@ test("another project starts afresh", async ({ page }) => {
 test("a dialog keeps the focus, and gives it back", async ({ page }) => {
   await open(page);
   const help = page.getByRole("button", { name: "Help" });
-  await help.click();
+  await help.press("Enter");  // Safari does not focus a button that is clicked
   await expect(page.getByRole("dialog")).toBeVisible();
   for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
   // Past the end of the dialog is the browser's own bar, never the page behind.
@@ -163,9 +163,9 @@ test("a dialog keeps the focus, and gives it back", async ({ page }) => {
   await expect(help).toBeFocused();
 });
 
-test("the first Tab offers a way past the header", async ({ page }) => {
+test("the first Tab offers a way past the header", async ({ page, browserName }) => {
   await open(page);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");  // Safari's Tab leaves links out
   await expect(page.getByRole("link", { name: "Skip to the picture" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();

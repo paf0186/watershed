@@ -58,7 +58,7 @@ The calls come from reading the source, not from running it.
 
 ```bash
 uv run pytest -n 4 && uv run ruff check .
-cd web && npm ci && npm test && npx playwright test
+cd web && npm ci && npm test && npx playwright install && npx playwright test
 ```
 
 ## Where the ideas come from
