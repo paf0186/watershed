@@ -51,14 +51,17 @@ function ProjectPanel() {
 
 function Reading() {
   const view = s.view.value;
-  if (view === "clusters") return <p class="reading">Each block is a file, larger for more lines. The nearer two files are, the more they {s.clusterBy.value === "calls" ? "call each other" : "change in the same commits"}. Colour still shows the subsystem, so a block of another colour in a cluster is worth a look. Drag to turn.</p>;
+  if (view === "clusters") return <p class="reading">Each block is a file, larger for more lines. The nearer two files are, the more they {s.clusterBy.value === "calls" ? "call each other" : "change in the same commits"}.{s.colour.value === "subsystem" && " Colour still shows the subsystem, so a block of another colour in a cluster is worth a look."} Drag to turn.</p>;
   if (view === "words") return s.cloudOf.value === "words"
     ? <p class="reading">Each cloud is a subsystem, made of the words that its function names use more than the rest of the code does. So it says what that part is about. Words higher up come from code that mostly calls others. Click a word for its functions, and scroll to come nearer: more words appear.</p>
     : <p class="reading">Each cloud is a subsystem and each word is {s.cloudOf.value === "files" ? "a file" : "a function"}. What mostly calls others is near the top of its cloud, and what is mostly called is near the bottom. Click one to see <span class="down">what it calls</span> and what calls it, and scroll to come nearer: more words appear.</p>;
   if (view === "layers") return <p class="reading">Each column is a subsystem. A file stands high when it mostly calls others, and low when others mostly call it. So calls fall, and <span class="up">a dotted line that climbs</span> is a lower layer calling back up.</p>;
+  if (view === "map" && s.height.value !== "level") return <p class="reading">Each block is a file. Its area is its lines, and its height is {TALL[s.height.value]}. The files that mostly call others are at the back and the ones that are mostly called in front, so <span class="down">calls come forward</span>, and <span class="up">a dotted line that climbs</span> is a lower layer calling back up.</p>;
   if (view === "map") return <p class="reading">Each block is a file. Its area is its lines, and its height is its call level: tall files mostly call others, low files are mostly called. So <span class="down">calls run downhill</span>, and <span class="up">a dotted line that climbs</span> is a lower layer calling back up.</p>;
   return null;
 }
+
+const TALL = { lines: "its lines too", complexity: "how many branches it has for its lines of code", changes: "how often it changed" };
 
 // -- a word ------------------------------------------------------------------
 

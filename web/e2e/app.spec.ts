@@ -290,6 +290,9 @@ test("a stack trace can be passed on as a link", async ({ page }) => {
   await expect(panel(page).getByRole("heading", { name: "disk_write()" })).toBeVisible();
   await page.keyboard.press("5");
   await expect(page.locator(".trace-row")).toContainText("app_write");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.reload();
+  await expect(page.locator(".trace-card").last()).toBeInViewport({ ratio: 0.5 });
 });
 
 test("a link puts what it names in the free part of the picture, as the keys do", async ({ page }) => {

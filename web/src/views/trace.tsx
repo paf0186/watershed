@@ -15,7 +15,7 @@ export function Trace() {
     const at = s.place.value?.func, cards = row.current?.querySelectorAll<HTMLElement>(".trace-card");
     const i = at == null ? -1 : chain.indexOf(at);
     (i < 0 ? cards?.[cards.length - 1] : cards?.[i])?.scrollIntoView({ behavior: s.still.value ? "auto" : "smooth", inline: "center", block: "nearest" });
-  }, [chain, s.place.value]);
+  }, [chain, s.place.value, s.callsReady.value]);
   if (!s.callsReady.value) return <div class="flat"><p class="quiet">Loading the calls…</p></div>;
   if (!chain.length) return <Empty />;
   return <div class="flat trace">
