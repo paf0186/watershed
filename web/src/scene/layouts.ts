@@ -73,6 +73,12 @@ function put(to: Layout, i: number, x: number, y: number, z: number, w: number, 
   to.max = [Math.max(to.max[0], x + w / 2), Math.max(to.max[1], y + h), Math.max(to.max[2], z + d / 2)];
 }
 
+/** With nothing to see there is still a place to look at: a camera cannot go to infinity. */
+function bounded(out: Layout): Layout {
+  if (!(out.min[0] <= out.max[0])) { out.min = [-20, 0, -20]; out.max = [20, 10, 20]; }
+  return out;
+}
+
 /** Mean call level of some files, weighted by size: what puts them at the back or the front. */
 function rank(model: Model, files: number[]): number {
   let sum = 0, weight = 0;
@@ -126,7 +132,7 @@ export function mapLayout(model: Model, ground: Plate[], shape: Shape): Layout {
     const z = land.z + land.d * 0.42, near = tops.filter(([at]) => Math.abs(at - z) < land.d * 0.2 + 1);
     out.anchors.set(g.plate.group, [land.x + land.w / 2, Math.max(base, ...near.map(([, top]) => top)), z]);
   });
-  return out;
+  return bounded(out);
 }
 
 /** Put columns that call each other a lot side by side: swap pairs while that shortens the calls. */
@@ -245,17 +251,23 @@ export function layersLayout(model: Model, ground: Plate[], shape: Shape): Layou
   for (const a of out.anchors.values()) a[1] *= rise;
   out.tall = LAYERS.tall * rise; out.max[1] = (LAYERS.tall + shelf * 4) * rise;
   out.min[0] -= x * 0.09;  // for the words beside the highest and lowest shelf
-  return out;
+  return bounded(out);
 }
 
 /** A file that nothing ties to another has no place among the clusters. */
 export const NOWHERE = 9999;
 
+/** The files to show that have a place among the clusters. */
+export function placed(model: Model, shown: Uint8Array, by: "calls" | "changes"): Uint8Array {
+  const pos = by === "calls" ? model.files.calls3d : model.files.change3d;
+  return shown.map((on, f) => +(on > 0 && pos[3 * f] !== NOWHERE));
+}
+
 /** Clusters: files that call each other, or that change together, are near each other. */
 export function clustersLayout(model: Model, ground: Plate[], shape: Shape, by: "calls" | "changes"): Layout {
   const out = empty(model, ground), pos = by === "calls" ? model.files.calls3d : model.files.change3d;
-  const spread = 0.08;
-  for (let f = 0; f < model.nFiles; f++) if (shape.shown[f] && pos[3 * f] !== NOWHERE) {
+  const spread = 0.08, here = placed(model, shape.shown, by);
+  for (let f = 0; f < model.nFiles; f++) if (here[f]) {
     const s = 0.5 + Math.cbrt(area(model.files.lines[f])) * 0.2;
     put(out, f, pos[3 * f] * spread, pos[3 * f + 1] * spread - s / 2, pos[3 * f + 2] * spread, s, s, s);
   }
@@ -270,5 +282,5 @@ export function clustersLayout(model: Model, ground: Plate[], shape: Shape, by: 
     out.boxes.set([mid[0], mid[1], mid[2], 0, 0, 0], (model.nFiles + i) * STRIDE);
     if (plate.dir === "") out.anchors.set(plate.group, [mid[0], mid[1], mid[2]]);
   });
-  return out;
+  return bounded(out);
 }

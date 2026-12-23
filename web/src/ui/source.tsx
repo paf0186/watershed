@@ -3,24 +3,39 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { Site } from "../data/model.ts";
 import * as s from "../state.ts";
 
-const texts = signal<Record<string, string[] | null>>({});
+const KEEP = 60;
+/** The text of files, the latest used last. */
+const texts = signal<ReadonlyMap<string, string[] | null>>(new Map());
+const coming = new Set<string>(), open = new Map<string, number>();
+
+function keep(id: string, lines: string[] | null): void {
+  const next = new Map(texts.value);
+  next.delete(id); next.set(id, lines);
+  for (const old of [...next.keys()]) if (next.size > KEEP && !open.has(old)) next.delete(old);
+  texts.value = next;
+}
 
 /** Lines of a file at the indexed commit; undefined while on the way, null when they cannot be had. */
 export function useLines(file: number): string[] | null | undefined {
   const m = s.model.value!, id = `${m.core.project.id}@${m.core.project.commit}/${m.files.path[file]}`;
   useEffect(() => {
-    if (id in texts.value) return;
-    const local = `source/${m.core.project.id}/${encodeURI(m.files.path[file])}`, raw = m.rawUrl(file);
-    const from = async (url: string) => {
-      const answer = await fetch(url);
-      if (!answer.ok || (answer.headers.get("content-type") ?? "").includes("text/html")) throw new Error(url);
-      return answer.text();
-    };
-    (raw ? from(raw).catch(() => from(local)) : from(local))
-      .then((text) => { texts.value = { ...texts.value, [id]: text.split("\n") }; })
-      .catch(() => { texts.value = { ...texts.value, [id]: null }; });
+    open.set(id, (open.get(id) ?? 0) + 1);
+    // What could not be had is asked for again the next time that somebody opens it.
+    if (!texts.value.get(id) && !coming.has(id)) {
+      const local = `source/${m.core.project.id}/${encodeURI(m.files.path[file])}`, raw = m.rawUrl(file);
+      const from = async (url: string) => {
+        const answer = await fetch(url);
+        if (!answer.ok || (answer.headers.get("content-type") ?? "").includes("text/html")) throw new Error(url);
+        return answer.text();
+      };
+      coming.add(id);
+      (raw ? from(raw).catch(() => from(local)) : from(local))
+        .then((text) => keep(id, text.split("\n")), () => keep(id, null))
+        .finally(() => coming.delete(id));
+    }
+    return () => { const left = open.get(id)! - 1; if (left) open.set(id, left); else open.delete(id); };
   }, [id]);
-  return texts.value[id];
+  return texts.value.get(id);
 }
 
 const WORDS = new Set(("if else for while do switch case default return goto break continue static struct const int void char "

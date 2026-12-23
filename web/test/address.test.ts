@@ -21,7 +21,10 @@ test.each([
   "#/demo/map?colour=changed&height=lines&relief=0.5&tests=1&other=1&calls=all",
   "#/demo/clusters?near=changes", "#/demo/words?word=lock", "#/demo/words?words=files&size=lines",
   "#/demo/map?cover=0.4&only=core.store", "#/demo/map?at=core/io.c::io_write&reach=2", "#/demo/map?at=core/io.c::io_write&reaches=1",
-  "#/demo/map?at=core/io.c::io_write&tour=write.2", "#/demo/map?colour=people&who=Bo&months=3-9",
+  "#/demo/map?at=core/io.c::io_write&tour=write.2",
+  "#/demo/map?at=core/io.c::io_write&path=app/main.c::app_write..store/disk.c::disk_write",
+  "#/demo/map?at=core/io.c::io_submit&stack=core/io.c::io_write..core/io.c::io_submit",
+  "#/demo/trace?at=core/lock.c::lock_take&trace=app/main.c::main..app/main.c::app_write..core/io.c::io_write..core/lock.c::lock_take", "#/demo/map?colour=people&who=Bo&months=3-9",
 ])("%s comes back as it was", async (hash) => {
   await address.read(hash);
   expect(address.write()).toBe(hash);
@@ -35,7 +38,7 @@ test("a tour's address opens the tour at its stop", async () => {
 });
 
 test("what an address has wrong is left out", async () => {
-  await address.read("#/demo/nowhere?at=gone.c&colour=pink&relief=lots&cover=9&only=x&tour=x.1&who=Nobody&months=9-3");
+  await address.read("#/demo/nowhere?at=gone.c&colour=pink&relief=lots&cover=9&only=x&tour=x.1&path=a::b..c::d&stack=e&trace=f&who=Nobody&months=9-3");
   expect(address.write()).toBe("#/demo/map?cover=1");
   await address.read("");
   expect(address.write()).toBe("#/demo/map");
@@ -56,4 +59,68 @@ test("a project that cannot be loaded says so and can be tried again", async () 
   await s.openProject("other");
   expect([s.failure.value, s.projectId.value, s.callsReady.value]).toEqual([expect.stringContaining("calls.json"), "other", false]);
   await s.openProject("demo");
+});
+
+const later = <T>() => { let give!: (value: T) => void; return { promise: new Promise<T>((r) => { give = r; }), give }; };
+
+test("an address waits for the calls before it looks for a way", async () => {
+  s.callsReady.value = false;
+  await address.read("#/demo/map?at=app/main.c::app_write&path=app/main.c::app_write..store/disk.c::disk_write");
+  expect(s.route.value).toBe(null);
+  s.callsReady.value = true;
+  expect(s.route.value?.stops.map((x) => x.f)).toEqual([F.app, F.io, F.submit, F.disk]);
+  s.callsReady.value = false;
+  await address.read("#/demo/map?path=app/main.c::app_write..store/disk.c::disk_write");
+  s.selectFunc(F.lock);
+  s.callsReady.value = true;
+  expect(s.route.value, "the reader went elsewhere meanwhile").toBe(null);
+});
+
+test("months past the end of the history are cut off", async () => {
+  await address.read("#/demo/map?months=9-99");
+  expect(s.period.value).toEqual([9, 11]);
+  await address.read("#/demo/map?months=40-99");
+  expect(s.period.value).toBe(null);
+});
+
+test("what one function reaches goes when another is picked", () => {
+  s.selectFunc(F.io);
+  s.reached.value = { from: F.io, up: false, steps: 2 };
+  s.selectFunc(F.io);
+  expect(s.reached.value).not.toBe(null);
+  s.selectFunc(F.lock);
+  expect(s.reached.value).toBe(null);
+});
+
+test("the trace opens at the function that is picked, however it is opened", () => {
+  s.chain.value = [F.pyMain, F.run];
+  s.selectFunc(F.io);
+  s.show("trace");
+  expect(s.chain.value).toEqual([F.io]);
+});
+
+test("the last address asked for wins, whatever arrives last", async () => {
+  const slow = later<unknown>(), other = "data/slow/core.json";
+  s.index.value!.projects.push({ id: "slow" } as never);
+  const before = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string) => (url === other ? { ok: true, json: () => slow.promise } : before(url)));
+  const forward = address.read("#/slow/map?who=Bo");
+  await address.read("#/demo/layers");
+  slow.give(core());
+  await forward;
+  expect([s.projectId.value, s.view.value, s.person.value]).toEqual(["demo", "layers", null]);
+  // Two addresses in one project that is on its way: the second one counts.
+  files["data/slow/calls.json"] = calls(); files["data/slow/history.json"] = history();
+  const first = address.read("#/slow/map"), second = address.read("#/slow/table");
+  await Promise.all([first, second]);
+  expect([s.projectId.value, s.view.value]).toEqual(["slow", "table"]);
+  vi.stubGlobal("fetch", before);
+});
+
+test("a person from one project's address is not looked for in the next", async () => {
+  s.historyReady.value = false;
+  await address.read("#/demo/map?who=Bo");
+  await address.read("#/demo/map");
+  s.historyReady.value = true;
+  expect(s.person.value).toBe(null);
 });

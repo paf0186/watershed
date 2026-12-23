@@ -1,6 +1,6 @@
 import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useState } from "preact/hooks";
-import { is3D, key } from "../scene/picture.ts";
+import { above, is3D, key } from "../scene/picture.ts";
 import * as s from "../state.ts";
 import { Check, Choose, count, Icon, Swatch } from "./parts.tsx";
 
@@ -41,11 +41,8 @@ export function Filters() {
 }
 
 function covered(): string {
-  const m = s.model.value!, tide = s.tide.value;
-  if (!tide) return "";
-  let above = 0, all = 0;
-  s.shown.value.forEach((on, f) => { if (on) { all++; if (m.files.relief[f] >= tide) above++; } });
-  return `${count(above)} of ${count(all)} files stand above it`;
+  const files = above.value;
+  return files && s.tide.value ? `${count(files.n)} of ${count(files.of)} files stand above it` : "";
 }
 
 function Slide({ label, low, high, value, onInput, note }: { label: string; low: string; high: string; value: number; onInput: (v: number) => void; note?: string }) {

@@ -3,7 +3,10 @@ import { useEffect, useId, useRef, useState, useLayoutEffect } from "preact/hook
 import * as s from "../state.ts";
 import { Kind, CLEANUP, COND, ERROR, LOOP } from "../data/types.ts";
 import type { Site } from "../data/model.ts";
+import { count, many } from "../text.ts";
 import { colourOf } from "./groups.ts";
+
+export { count, many };
 
 const PATHS: Record<string, string> = {
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 21 21",
@@ -22,10 +25,6 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
 export function Swatch({ group }: { group: number }) {
   return <span class="swatch" style={{ background: colourOf(group) }} aria-hidden="true" />;
 }
-
-export const count = (n: number) => n.toLocaleString("en-US");
-/** "1 file", "2 files". */
-export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`;
 
 /** A list that starts short. */
 export function Short<T>({ items, first = 8, each, noun }: { items: T[]; first?: number; each: (item: T) => ComponentChildren; noun: string }) {

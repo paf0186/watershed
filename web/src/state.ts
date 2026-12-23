@@ -2,6 +2,7 @@ import { batch, computed, effect, signal } from "@preact/signals";
 import { Model } from "./data/model.ts";
 import { reach, type Reach } from "./data/routes.ts";
 import { CLOUDS, SIZES, type CloudBy, type CloudOf } from "./data/words.ts";
+import { placed } from "./scene/layouts.ts";
 import type { Calls, Core, History, IndexFile } from "./data/types.ts";
 
 export const VIEWS = ["map", "layers", "clusters", "words", "trace", "matrix", "table"] as const;
@@ -101,11 +102,16 @@ export const shown = computed<Uint8Array>(() => {
     +(k === 0 || (k === 1 ? showTests.value : showOther.value) || f === place.value?.file || stops.has(f)));
 });
 
+/** Nothing ties the files together, so the clusters have nothing to show. */
+export const apart = computed(() => !!model.value && !placed(model.value, shown.value, clusterBy.value).includes(1));
+
 // -- choosing ---------------------------------------------------------------
 
 export function select(next: Place | null): void {
   batch(() => {
     place.value = next; word.value = null;
+    // What one function reaches says nothing about another.
+    if (reached.value && reached.value.from !== next?.func) reached.value = null;
     if (next?.func !== null && next && view.value === "trace") openTrace(next.func);
   });
 }
@@ -117,6 +123,15 @@ export function selectWord(next: string | null): void {
 
 export function openTrace(f: number): void {
   if (!chain.value.includes(f)) chain.value = [f];
+}
+
+/** Every way to change the view goes through here, so that they all do the same. */
+export function show(next: View): void {
+  batch(() => {
+    view.value = next;
+    const f = place.value?.func;
+    if (next === "trace" && f != null) openTrace(f);
+  });
 }
 
 export function startRoute(next: Route | null): void {
@@ -142,10 +157,21 @@ async function get<T>(path: string): Promise<T> {
 
 export async function loadIndex(): Promise<void> { index.value = await get<IndexFile>("index.json"); }
 
-let loading = "";
+let loading = "", failed = "";
+let after: (() => void) | undefined;
+
+/** Keep the project that is open, whatever is still on its way. */
+export function stay(): void {
+  after = undefined;
+  if (failed === projectId.value) return;  // its message still holds
+  loading = projectId.value; failed = failure.value = "";
+}
+
+/** `then` runs when the project is there, unless something else was asked for meanwhile. */
 export async function openProject(id: string, then?: () => void): Promise<void> {
+  after = then;
   if (loading === id) return;
-  loading = id;
+  loading = id; failed = "";
   try {
     const core = await get<Core>(`${id}/core.json`);
     if (loading !== id) return;
@@ -155,7 +181,8 @@ export async function openProject(id: string, then?: () => void): Promise<void> 
       place.value = hover.value = route.value = reached.value = person.value = period.value = pathFrom.value = word.value = null;
       chain.value = []; focus.value = new Set(); tide.value = 0; failure.value = "";
       projectId.value = id; model.value = next;
-      then?.();
+      after?.();
+      after = undefined;
     });
     const [calls, history] = [get<Calls>(`${id}/calls.json`), get<History>(`${id}/history.json`)];
     history.catch(() => undefined);
@@ -166,6 +193,6 @@ export async function openProject(id: string, then?: () => void): Promise<void> 
       if (model.value === next) historyReady.value = true;
     } catch { /* a project may have no history */ }
   } catch (error) {
-    if (loading === id) { failure.value = `Could not load ${id}. ${(error as Error).message}`; loading = ""; }
+    if (loading === id) { failure.value = `Could not load ${id}. ${(error as Error).message}`; loading = ""; failed = id; }
   }
 }

@@ -19,10 +19,10 @@ export function Header() {
       <img src="./icon.svg" alt="" width="28" height="28" /><span>watershed</span></a>
     <nav aria-label="Project" class="projects">{projects.map((p) =>
       <button key={p.id} aria-current={p.id === s.projectId.value ? "page" : undefined} title={p.description}
-        onClick={() => { s.view.value = s.view.value; void s.openProject(p.id); }}>{p.name}</button>)}</nav>
+        onClick={() => void s.openProject(p.id)}>{p.name}</button>)}</nav>
     <nav aria-label="View" class="views">{s.VIEWS.map((v) =>
       <button key={v} title={NAMES[v][1]} aria-current={v === s.view.value ? "page" : undefined}
-        onClick={() => { s.view.value = v; const f = s.place.value?.func; if (v === "trace" && f != null) s.openTrace(f); }}>{NAMES[v][0]}</button>)}</nav>
+        onClick={() => s.show(v)}>{NAMES[v][0]}</button>)}</nav>
     <div class="top-end">
       <button class="find" aria-label="Find a file or function" onClick={() => { s.dialog.value = "search"; }}><Icon name="search" size={18} /><span>Find a file or function</span><kbd>/</kbd></button>
       <button class="icon-button wide-only" title="Read a stack trace" aria-label="Read a stack trace" onClick={() => { s.dialog.value = "stack"; }}><Icon name="stack" /></button>

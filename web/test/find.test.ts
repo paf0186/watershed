@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { Model } from "../src/data/model.ts";
 import { search } from "../src/data/search.ts";
 import { readTraces } from "../src/data/stack.ts";
-import { demo, F } from "./fixture.ts";
+import { calls, core, demo, F } from "./fixture.ts";
 
 const m = demo();
 const found = (query: string) => search(m, query).map((h) => (h.func === null ? m.files.path[h.file] : m.funcName(h.func)));
@@ -69,4 +70,16 @@ test("a name that several functions share says so", () => {
   const [frame] = readTraces(m, "main+0x1/0x2")[0].frames;
   expect(frame.others).toBe(1);
   expect([F.main, F.pyMain]).toContain(frame.func);
+});
+
+test("a frame's path decides between functions of one name", () => {
+  const two = core();
+  two.funcs.name[F.net] = "disk_write";
+  two.files.path[5] = "old/store/io.c"; two.files.path[6] = "store/io.c";
+  const model = new Model(two);
+  model.setCalls(calls());
+  const at = (path: string) => readTraces(model, `#0  0x00 in disk_write (x=1) at ${path}:12`)[0].frames[0];
+  expect(at("store/io.c")).toMatchObject({ func: F.net, others: 0 });
+  expect(at("/build/old/store/io.c")).toMatchObject({ func: F.disk, others: 0 });
+  expect(at("elsewhere/io.c").others).toBe(1);
 });

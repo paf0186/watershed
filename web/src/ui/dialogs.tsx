@@ -2,6 +2,7 @@ import { batch } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { search } from "../data/search.ts";
 import { readTraces, type Trace } from "../data/stack.ts";
+import { stackRoute } from "../address.ts";
 import * as s from "../state.ts";
 import { Dialog, many, Swatch } from "./parts.tsx";
 
@@ -14,8 +15,8 @@ export function Dialogs() {
 }
 
 function Search() {
-  const m = s.model.value!, [text, setText] = useState(""), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null);
-  const hits = useMemo(() => search(m, text), [text]);
+  const m = s.model.value!, [text, setText] = useState(""), [pick, setAt] = useState(0), list = useRef<HTMLUListElement>(null);
+  const hits = useMemo(() => search(m, text), [m, text]), at = Math.min(pick, Math.max(0, hits.length - 1));
   const go = (i: number) => { const hit = hits[i]; if (!hit) return; batch(() => { close(); s.route.value = null; s.reached.value = null; s.select({ file: hit.file, func: hit.func }); }); };
   useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: "nearest" }); }, [at]);
   return <Dialog title="Find a file or function" onClose={close}>
@@ -56,18 +57,17 @@ const SAMPLES: Record<string, string> = {
 
 function Stack() {
   const m = s.model.value!, [text, setText] = useState("");
-  const traces = useMemo(() => (s.callsReady.value ? readTraces(m, text) : []), [text, s.callsReady.value]);
+  const traces = useMemo(() => (s.callsReady.value ? readTraces(m, text) : []), [m, text, s.callsReady.value]);
   const known = traces.reduce((n, t) => n + t.frames.filter((f) => f.func !== null).length, 0), all = traces.reduce((n, t) => n + t.frames.length, 0);
   const common = useMemo(() => shared(traces), [traces]);
   const show = (t: Trace) => {
-    const stops = [...t.frames].reverse().filter((f) => f.func !== null).map((f) => ({ f: f.func!, say: f.text, jump: false, via: [] }));
-    batch(() => { close(); s.startRoute({ kind: "stack", title: t.title || "Stack trace", at: stops.length - 1, stops,
-      about: "The outermost call first. The last stop is where it was." });
+    const found = [...t.frames].reverse().flatMap((f) => (f.func === null ? [] : [{ f: f.func, say: f.text }]));
+    batch(() => { close(); s.startRoute(stackRoute(found, t.title));
       if (!["map", "layers", "trace"].includes(s.view.value)) s.view.value = "map"; });
   };
   const sample = SAMPLES[m.core.project.id];
   return <Dialog title="Read a stack trace" onClose={close} wide>
-    <p>Paste a trace from the kernel log, crash, drgn, gdb or Python, or a plain list of function names. It is read here, in your browser, and sent nowhere.</p>
+    <p>Paste a trace from the kernel log, crash, drgn, gdb or Python, or a plain list of function names. It is read here, in your browser, and sent nowhere. The page's address then names the functions in it, so that you can pass it on as a link.</p>
     <textarea autofocus rows={10} spellcheck={false} value={text} aria-label="Stack trace" onInput={(e) => setText(e.currentTarget.value)} placeholder={"Call Trace:\n ll_file_write_iter+0x5a2/0x7f0 [lustre]\n …"} />
     {!text && sample && <button class="button" onClick={() => setText(sample)}>Try an example</button>}
     {text && <p role="status"><strong>{all ? `${known} of ${many(all, "frame")} found in ${m.core.project.name}.` : "No frames recognised yet."}</strong>
@@ -110,7 +110,7 @@ function Help() {
       <div><dt><kbd>Esc</kbd></dt><dd>Let go of what is picked</dd></div>
     </dl>
     <h3>How far to trust it</h3>
-    <p>The calls come from reading the source, not from running it. A call through a table of functions shows every function that could answer, and a call matched only by its name says <span class="tag tag-guess">likely</span>. Code built by macros or chosen at run time can be missed. For {project.name}, {Math.round(project.fit * 100)}% of the calls between files fit the levels in the picture; the rest go sideways or up.</p>
+    <p>The calls come from reading the source, not from running it. A call through a table of functions shows every function that could answer, and a call matched only by its name says <span class="tag tag-guess">likely</span>. Code built by macros or chosen at run time can be missed. For {project.name}, {Math.round(project.fit * 100)}% of the calls between files go down in the picture; the rest go sideways or up.</p>
     <p class="quiet">{project.name} was read at {project.web ? <a href={project.web.replace(/\/blob\/.*/, `/commit/${project.commit}`)} target="_blank" rel="noreferrer">commit {project.commit.slice(0, 10)}</a> : <>commit {project.commit.slice(0, 10)}</>}. The code of this page is at <a href="https://github.com/paf0186/watershed" target="_blank" rel="noreferrer">github.com/paf0186/watershed</a>, where you can also see how to add a project.</p>
   </Dialog>;
 }

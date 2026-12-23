@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clustersLayout, colourSlots, layersLayout, mapLayout, NOWHERE, plates, STRIDE, type Layout, type Shape } from "../src/scene/layouts.ts";
+import { clustersLayout, colourSlots, layersLayout, mapLayout, NOWHERE, placed, plates, STRIDE, type Layout, type Shape } from "../src/scene/layouts.ts";
 import { inset, rows } from "../src/scene/treemap.ts";
 import { demo, every } from "./fixture.ts";
 
@@ -72,4 +72,14 @@ test("each subsystem has a colour of its own", () => {
   const slots = colourSlots(m, ground, (a, b) => Math.abs(a - b));
   const used = m.core.subsystems.flatMap((g, i) => (g.neutral ? [] : [slots[i]]));
   expect(new Set(used).size).toBe(used.length);
+});
+
+test("with nothing to show the picture still has an end", () => {
+  const none = demo();
+  none.files.calls3d.fill(NOWHERE);
+  expect(placed(none, every(none), "calls")).toEqual(new Uint8Array(none.nFiles));
+  expect(placed(none, every(none), "changes")).toEqual(every(none));
+  for (const l of [clustersLayout(none, plates(none), shape(), "calls"), layersLayout(m, ground, shape({ shown: every(m, () => false) })),
+    mapLayout(m, ground, shape({ shown: every(m, () => false) }))])
+    expect([...l.min, ...l.max, ...l.boxes].every(Number.isFinite)).toBe(true);
 });

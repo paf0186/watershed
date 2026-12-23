@@ -1,6 +1,6 @@
 import { batch, useComputed } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { tourRoute } from "../address.ts";
+import { pathRoute, tourRoute } from "../address.ts";
 import type { Caller, Model, Site } from "../data/model.ts";
 import { monthName, peopleOf, workOf } from "../data/past.ts";
 import { path } from "../data/routes.ts";
@@ -318,9 +318,7 @@ function PathCard() {
     if (!found.length) return;
     batch(() => {
       s.pathFrom.value = null;
-      s.startRoute({ kind: "path", title: `From ${m.funcName(found[0])} to ${m.funcName(found[found.length - 1])}`,
-        about: `The shortest way calls get there${turned ? ", which is the other way round" : ""}: ${many(found.length - 1, "call")}.`,
-        at: 0, stops: found.map((f) => ({ f, say: "", jump: false, via: [] })) });
+      s.startRoute(pathRoute(m, found, turned));
     });
   };
   return <div class="card path-card"><p><strong>Path from <code>{m.funcName(from)}</code></strong></p>

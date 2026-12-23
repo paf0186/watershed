@@ -219,3 +219,75 @@ base("without 3D the page says so and offers the other views", async ({ page }) 
   await page.getByRole("alert").getByRole("button", { name: "Words" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).watershed.words?.count)).toBeGreaterThan(8);
 });
+
+const look = <T>(page: Page, what: (w: any) => T) => page.evaluate(`(${what})(window.watershed)`) as Promise<T>;
+
+test("a picture that was zoomed stays so when the space around it changes", async ({ page }) => {
+  await open(page);
+  expect(await look(page, (w) => w.picture.stage.whole)).toBe(true);
+  const box = (await page.locator(".scene canvas").first().boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => look(page, (w) => w.picture.stage.whole)).toBe(false);
+  await page.waitForTimeout(700);  // the zoom runs on a little
+  const far = () => look(page, (w) => w.picture.stage.camera.position.distanceTo(w.picture.stage.controls.target));
+  const before = await far();
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.waitForTimeout(200);
+  expect(Math.abs(await far() - before)).toBeLessThan(before * 0.01);
+});
+
+test("the count of files above the cover follows what is drawn", async ({ page }) => {
+  await open(page, "#/sample/map?cover=0.5");
+  const note = page.getByText(/\d+ of \d+ files stand above it/);
+  const level = await note.textContent();
+  await page.getByLabel("Height shows").selectOption({ label: "Lines" });
+  await expect(note).not.toHaveText(level!);
+});
+
+test("source that did not arrive is asked for again", async ({ page, errors }) => {
+  let broken = true;
+  await page.route("**/source/**", (route) => (broken ? route.fulfill({ status: 503, body: "" }) : route.continue()));
+  await open(page, "#/sample/map?at=core/io.c::io_write");
+  await expect(panel(page)).toContainText(/could not|cannot/i);
+  broken = false;
+  await page.keyboard.press("Escape");
+  await look(page, (w) => w.state.selectFunc(w.state.model.value.named("io_write")[0]));
+  await expect(panel(page).getByRole("region", { name: /Source of/ })).toContainText("io_submit(f)");
+  errors.splice(0);  // the browser reports the 503 itself
+});
+
+test("a search that is open while the project changes looks in the new one", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("/");
+  const box = page.getByRole("combobox", { name: /Name, or parts/ });
+  await box.fill("io_write");
+  await page.keyboard.press("ArrowDown");
+  await look(page, (w) => w.state.openProject("second"));
+  await page.waitForFunction(() => (window as any).watershed.state.projectId.value === "second");
+  await expect(box).toHaveValue("io_write");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/second\/map\?at=core\/io.c::io_write/);
+});
+
+test("clusters with nothing in them say so, and the other views still work", async ({ page }) => {
+  await open(page, "#/sample/clusters");
+  await look(page, (w) => {
+    const m = w.state.model.value;
+    m.files.calls3d.fill(9999);
+    w.state.shown.value; w.state.showTests.value = true;
+  });
+  await expect(page.getByText("No file here calls another")).toBeVisible();
+  await page.keyboard.press("1");
+  await page.waitForTimeout(300);
+  expect(await look(page, (w) => w.picture.stage.camera.position.toArray().every(Number.isFinite))).toBe(true);
+});
+
+test("a stack trace can be passed on as a link", async ({ page }) => {
+  await open(page, "#/sample/map?stack=app/main.c::app_write..core/io.c::io_write..store/disk.c::disk_write");
+  await expect(panel(page).getByRole("region", { name: "Stack trace" })).toContainText("io_write");
+  await expect(panel(page).getByRole("heading", { name: "disk_write()" })).toBeVisible();
+  await page.keyboard.press("5");
+  await expect(page.locator(".trace-row")).toContainText("app_write");
+});

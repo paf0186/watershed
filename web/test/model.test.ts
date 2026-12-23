@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { Model } from "../src/data/model.ts";
 import { path, reach } from "../src/data/routes.ts";
 import { COND, Kind } from "../src/data/types.ts";
-import { core, demo, F } from "./fixture.ts";
+import { calls, core, demo, F } from "./fixture.ts";
 
 const m = demo();
 const names = (list: { func: number }[]) => list.map((x) => m.funcName(x.func));
@@ -93,4 +94,21 @@ test("the shortest path, through plumbing only when there is no other", () => {
   expect(path(m, F.net, F.main)).toEqual([]);
   expect(path(m, F.io, F.io)).toEqual([F.io]);
   expect(path(m, F.main, F.net, (f) => f !== F.submit)).toEqual([]);
+});
+
+test("two functions of one name in a file have keys of their own", () => {
+  const twice = core();
+  twice.funcs.name[F.read] = "disk_write";
+  const model = new Model(twice);
+  expect([F.disk, F.read].map((f) => model.key(5, f))).toEqual(["store/disk.c::disk_write", "store/disk.c::disk_write~2"]);
+  for (const f of [F.disk, F.read]) expect(model.find(model.key(5, f))).toEqual({ file: 5, func: f });
+  expect(model.find("store/disk.c::disk_write~3")).toEqual({ file: 5, func: null });
+});
+
+test("a table is named once, however many ways lead through it", () => {
+  const more = calls();
+  more.slots.push({ n: "write", k: Kind.Indirect, t: "ops", f: [F.disk] });
+  const model = new Model(core());
+  model.setCalls(more);
+  expect(model.tables(F.disk)).toEqual(["ops.write"]);
 });

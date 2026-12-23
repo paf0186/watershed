@@ -110,8 +110,10 @@ export class Stage {
     this.controls = new MapControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true,
       maxPolarAngle: Math.PI * 0.485, minDistance: 6, maxDistance: 900, rotateSpeed: 0.6, zoomSpeed: 1.6 });
-    this.controls.addEventListener("change", () => this.redraw());
-    this.controls.addEventListener("start", () => this.tweens.delete("camera"));
+    let held = false;  // between a start and its end every change is the reader's own
+    this.controls.addEventListener("change", () => { if (held) this.whole = false; this.redraw(); });
+    this.controls.addEventListener("start", () => { held = true; this.tweens.delete("camera"); });
+    this.controls.addEventListener("end", () => { held = false; });
     canvas.addEventListener("webglcontextrestored", () => { this.dirtyShadow = true; this.redraw(); });
   }
 

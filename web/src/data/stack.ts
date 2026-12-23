@@ -61,15 +61,19 @@ export function readTraces(model: Model, input: string): Trace[] {
   return traces.filter((t) => t.frames.length);
 }
 
+/** How many names two paths share, from the end; a little more when they are the same. */
+function alike(a: string, b: string): number {
+  if (a === b) return Infinity;
+  const x = a.split("/").reverse(), y = b.split("/").reverse(), end = x.findIndex((part, i) => part !== y[i]);
+  return end < 0 ? x.length : end;
+}
+
 function resolve(model: Model, name: string, file: string): { func: number | null; others: number } {
   let found = model.named(name);
   if (file && found.length > 1) {
-    const tail = file.replace(/^\.?\//, "");
-    const here = found.filter((f) => {
-      const path = model.files.path[model.fileOf(f)];
-      return path.endsWith(tail) || tail.endsWith(path) || path.split("/").pop() === tail.split("/").pop();
-    });
-    if (here.length) found = here;
+    const near = found.map((f) => alike(model.files.path[model.fileOf(f)], file.replace(/^\.?\//, "")));
+    const best = Math.max(...near);
+    if (best) found = found.filter((_, i) => near[i] === best);
   }
   // Prefer code over tests, then the one that most callers know.
   found = [...found].sort((a, b) => model.files.kind[model.fileOf(a)] - model.files.kind[model.fileOf(b)]

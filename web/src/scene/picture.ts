@@ -5,7 +5,7 @@ import { CODE } from "../data/types.ts";
 import * as s from "../state.ts";
 import { apart, groupColour, mix, oklch, parse, ramp, type RGB } from "./colour.ts";
 import { Labels } from "./labels.ts";
-import { clustersLayout, colourSlots, layersLayout, MAP, mapLayout, plates, STRIDE, type Layout, type Plate } from "./layouts.ts";
+import { clustersLayout, colourSlots, layersLayout, MAP, mapLayout, placed, plates, STRIDE, type Layout, type Plate } from "./layouts.ts";
 import { Stage, type Flow, type Tile } from "./stage.ts";
 import { rows } from "./treemap.ts";
 
@@ -15,6 +15,8 @@ export interface Key { label: string; colour: string; group?: number; person?: n
 export const key = signal<{ title: string; items: Key[]; ramp?: { from: string; to: string; colours: string[] } }>({
   title: "", items: [] });
 /** Counts for the calls that are drawn. */
+/** Files whose tops stand above the cover, as they are drawn. */
+export const above = signal<{ n: number; of: number } | null>(null);
 export const drawn = signal({ out: 0, in: 0, climb: 0 });
 
 const HOME = {
@@ -77,7 +79,7 @@ export class Picture {
     });
     this.slots = colourSlots(model, this.ground, apart);
     this.tiles = functionTiles(model);
-    this.layout = null; this.framed = ""; this.bandsFor = null; this.digest = null;
+    this.layout = this.laid.value = null; this.framed = ""; this.bandsFor = null; this.digest = null;
     this.stage.reset(n + this.ground.length, this.tiles);
     this.labels.reset();
   }
@@ -85,6 +87,7 @@ export class Picture {
   get blocks(): number { return this.model ? this.model.nFiles + this.ground.length : 0; }
 
   private room = signal(1.4);
+  private laid = signal<Layout | null>(null);
   private drawnRoom = 0;
 
   // -- where things are ----------------------------------------------------
@@ -100,7 +103,7 @@ export class Picture {
       : scene === "layers" ? layersLayout(model, this.ground, shape)
         : clustersLayout(model, this.ground, shape, by);
     const changed = scene !== this.scene;
-    this.scene = scene; this.layout = layout;
+    this.scene = scene; this.layout = this.laid.value = layout;
     this.stage.turnFirst = this.stage.cloud = scene === "clusters";
     this.stage.contour = scene === "map" ? MAP.tall / 10 : 1e6;
     this.stage.tileShow = scene === "map";
@@ -253,10 +256,11 @@ export class Picture {
   // -- calls ---------------------------------------------------------------
 
   private doFlows(): void {
-    const model = s.model.value, place = s.place.value, mode = s.flows.value, shown = s.shown.value;
+    const model = s.model.value, place = s.place.value, mode = s.flows.value, all = s.shown.value;
     const reach = s.reachNow.value, route = s.route.value, focus = s.focus.value, view = s.view.value;
-    const ready = s.callsReady.value; s.dark.value; s.theme.value; s.clusterBy.value; void view;
+    const ready = s.callsReady.value, by = s.clusterBy.value; s.dark.value; s.theme.value;
     if (!model || model !== this.model) return;
+    const shown = view === "clusters" ? placed(model, all, by) : all;
     const { water, climb, caller } = this.palette, relief = model.files.relief;
     const count = { out: 0, in: 0, climb: 0 };
     const spot = (file: number, func: number | null): [number, number, number] => {
@@ -278,7 +282,7 @@ export class Picture {
 
     if (route) {
       route.stops.slice(1).forEach((stop, i) => {
-        const from = route.stops[i], hops = [from.f, ...stop.via, stop.f];
+        const from = route.stops[i], hops = [from.f, ...stop.via, stop.f].filter((f) => shown[model.fileOf(f)]);
         for (let k = 1; k < hops.length; k++) {
           const a = model.fileOf(hops[k - 1]), b = model.fileOf(hops[k]);
           if (a !== b) out.push(flow(spot(a, hops[k - 1]), spot(b, hops[k]), { width: i + 1 === route.at ? 9 : 5,
@@ -296,6 +300,8 @@ export class Picture {
         out.push(flow(spot(a, x), spot(b, y), { width: Math.max(1.6, 5 - reach.step[f]), delay: (reach.step[f] - 1) * 0.45,
           alpha: Math.max(0.4, 1 - reach.step[f] * 0.1), colour: s.reached.peek()!.up ? caller : water }));
       }
+    } else if (place && !shown[place.file]) {
+      // Among the clusters some files have no place, so nothing can be drawn to them.
     } else if (place && place.func !== null && ready) {
       const f = place.func, here = spot(place.file, f);
       const many = (list: { func: number }[], up: boolean) => list.filter((c) => !model.plumbing[c.func]
@@ -330,12 +336,13 @@ export class Picture {
   }
 
   private doTide(): void {
-    const tide = s.tide.value, view = s.view.value, model = s.model.value;
-    if (!model || !this.layout || !is3D(view)) return;
-    if (!tide || view === "clusters") { if (this.framed) this.stage.setTide(null, 300); return; }
+    const tide = s.tide.value, view = s.view.value, model = s.model.value, layout = this.laid.value;
+    if (!model || !layout || !is3D(view)) return;
+    if (!tide || view === "clusters") { above.value = null; if (this.framed) this.stage.setTide(null, 300); return; }
     // The level itself, not the picture's height, so that the cover means the same in both views.
-    const y = view === "map" ? 1.05 + tide * MAP.tall * Math.max(0.05, s.relief.value) : tide * (this.layout.tall + 1.5);
+    const y = view === "map" ? 1.05 + tide * MAP.tall * Math.max(0.05, s.relief.value) : tide * (layout.tall + 1.5);
     this.stage.setTide(y, 160);
+    above.value = standing(layout, model.nFiles, y);
   }
 
   // -- camera --------------------------------------------------------------
@@ -455,7 +462,7 @@ export class Picture {
   dispose(): void { this.stops.forEach((stop) => stop()); this.labels.dispose(); this.stage.dispose(); }
 }
 
-const LANGS: Record<string, string> = { c: "C", python: "Python", shell: "Shell", javascript: "JavaScript", rust: "Rust", go: "Go" };
+const LANGS: Record<string, string> = { c: "C", python: "Python", shell: "Shell", javascript: "JavaScript", typescript: "TypeScript", rust: "Rust", go: "Go" };
 export const css = (c: RGB) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
 
 function readTheme() {
@@ -523,6 +530,15 @@ function neighbours(model: Model, place: s.Place): Map<number, number> {
 }
 
 /** Calls between subsystems, each drawn between the two files that carry the most of them. */
+/** How many of the files that are drawn reach above a height. */
+export function standing(layout: Layout, files: number, y: number): { n: number; of: number } {
+  const { boxes } = layout, count = { n: 0, of: 0 };
+  for (let i = 0; i < files * STRIDE; i += STRIDE) if (boxes[i + 3] > 0) {
+    count.of++; count.n += +(boxes[i + 1] + boxes[i + 4] > y);
+  }
+  return count;
+}
+
 export function groupFlows(model: Model, shown: Uint8Array, focus: ReadonlySet<number>, most = 18) {
   const { a, b, n } = model.core.links, sums = new Map<string, { n: number; from: Map<number, number>; to: Map<number, number>; key: [number, number] }>();
   for (let i = 0; i < a.length; i++) {

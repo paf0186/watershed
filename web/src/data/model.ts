@@ -69,18 +69,26 @@ export class Model {
   groupOf(file: number): number { return this.files.group[file]; }
   entry(f: number): string { return this.funcs.entry[f] ?? ""; }
 
-  /** A name that finds the function again in a later index: `path::Class.method`. */
+  /**
+   * A name that finds the function again in a later index: `path::Class.method`, with `~2` for
+   * the second of that name in the file, such as a setter.
+   */
   key(file: number, func: number | null): string {
-    return this.files.path[file] + (func === null ? "" : `::${this.funcName(func)}`);
+    if (func === null) return this.files.path[file];
+    const name = this.funcName(func);
+    let nth = 1;
+    for (let f = this.firstFunc[file]; f < func; f++) if (this.funcName(f) === name) nth++;
+    return `${this.files.path[file]}::${name}${nth > 1 ? `~${nth}` : ""}`;
   }
 
   find(key: string): { file: number; func: number | null } | null {
-    const [path, name] = key.split("::");
+    const [path, last = ""] = key.split("::"), [name, nth = "1"] = last.split("~");
     const file = this.fileByPath.get(path);
     if (file === undefined) return null;
     if (!name) return { file, func: null };
+    let left = +nth;
     for (let f = this.firstFunc[file]; f < this.firstFunc[file + 1]; f++)
-      if (this.funcName(f) === name) return { file, func: f };
+      if (this.funcName(f) === name && --left === 0) return { file, func: f };
     return { file, func: null };
   }
 
@@ -185,10 +193,10 @@ export class Model {
 
   /** Tables a function is reached through, such as `file_operations.open`. */
   tables(f: number): string[] {
-    return (this.implOf.get(f) ?? []).map((s) => {
+    return [...new Set((this.implOf.get(f) ?? []).map((s) => {
       const slot = this.calls!.slots[s];
       return slot.t ? `${slot.t}.${slot.n}` : slot.n;
-    });
+    }))];
   }
 
   // -- history -------------------------------------------------------------

@@ -28,12 +28,13 @@ export function App() {
       <main id="main" tabIndex={-1}>
         <Scene hidden={!is3D(view) || s.flat.value} />
         {s.flat.value && is3D(view) && <div class="failure" role="alert"><p>This browser cannot draw in 3D here. The other views still work.</p>
-          <div class="actions">{(["words", "trace", "table"] as const).map((v) => <button key={v} class="button" onClick={() => { s.view.value = v; }}>{v[0].toUpperCase() + v.slice(1)}</button>)}</div></div>}
-        {m && view === "words" && <Words key={m.core.project.id} />}{m && view === "trace" && <Trace />}{m && view === "matrix" && <Matrix />}{m && view === "table" && <Table />}
+          <div class="actions">{(["words", "trace", "table"] as const).map((v) => <button key={v} class="button" onClick={() => s.show(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}</div></div>}
+        {m && view === "words" && <Words key={m.core.project.id} />}{m && view === "trace" && <Trace key={m.core.project.id} />}{m && view === "matrix" && <Matrix key={m.core.project.id} />}{m && view === "table" && <Table key={m.core.project.id} />}
+        {m && view === "clusters" && !s.flat.value && s.apart.value && <p class="failure" role="status">{s.clusterBy.value === "calls" ? "No file here calls another" : "No two files here change together"}, so there are no clusters to show.</p>}
         {s.failure.value && <p class="failure" role="alert">{s.failure.value} <button class="button" onClick={() => location.reload()}>Try again</button></p>}
         {!m && !s.failure.value && <p class="loading" role="status">Loading…</p>}
       </main>
-      <Panel />
+      <Panel key={m?.core.project.id} />
     </div>
     <Dialogs />
   </>;
@@ -109,5 +110,5 @@ function keys(e: KeyboardEvent): void {
   else if (e.key === "?") s.dialog.value = "help";
   else if (e.key === "]" && s.route.value) s.goStop(s.route.value.at + 1);
   else if (e.key === "[" && s.route.value) s.goStop(s.route.value.at - 1);
-  else if (/^[1-7]$/.test(e.key)) s.view.value = s.VIEWS[+e.key - 1];
+  else if (/^[1-7]$/.test(e.key)) s.show(s.VIEWS[+e.key - 1]);
 }
