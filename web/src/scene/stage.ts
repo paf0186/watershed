@@ -45,6 +45,8 @@ export class Stage {
   hidden = false;
   /** The whole picture is in view, and nobody has moved since. */
   whole = false;
+  /** Runs when the reader moves the camera, by hand or with a key. */
+  moved: () => void = () => {};
   /** Pale with distance, for a cloud of blocks. */
   cloud = false;
 
@@ -111,7 +113,7 @@ export class Stage {
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true,
       maxPolarAngle: Math.PI * 0.485, minDistance: 6, maxDistance: 900, rotateSpeed: 0.6, zoomSpeed: 1.6 });
     let held = false;  // between a start and its end every change is the reader's own
-    this.controls.addEventListener("change", () => { if (held) this.whole = false; this.redraw(); });
+    this.controls.addEventListener("change", () => { if (held) { this.whole = false; this.moved(); } this.redraw(); });
     this.controls.addEventListener("start", () => { held = true; this.tweens.delete("camera"); });
     this.controls.addEventListener("end", () => { held = false; });
     canvas.addEventListener("webglcontextrestored", () => { this.dirtyShadow = true; this.redraw(); });
@@ -438,6 +440,7 @@ export class Stage {
 
   /** Turn or come nearer by a step, for keys and buttons. */
   nudge(turn: number, zoom: number, dx = 0, dy = 0): void {
+    this.moved();
     const away = this.camera.position.clone().sub(this.controls.target), s = new THREE.Spherical().setFromVector3(away);
     s.theta += turn; s.radius = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, s.radius * zoom));
     const move = new THREE.Vector3(dx, 0, dy).multiplyScalar(s.radius * 0.12).applyAxisAngle(new THREE.Vector3(0, 1, 0), s.theta);

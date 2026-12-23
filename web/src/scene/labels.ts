@@ -107,9 +107,9 @@ export class Labels {
           h = size * this.scale * (1.25 + (lines.length - 1) * 1.15);
           const pad = label.style === "roof" ? 2 : 6, y = label.y + dy * this.scale;
           let x = label.x + dx * this.scale;
-          if (label.style === "place" || label.style === "axis") {
+          if (label.style !== "roof") {
             // A name whose place is in view stays whole, clear of the card at the left.
-            const low = left + w / 2 + 8, high = width - right - w / 2 - 4;
+            const edge = label.style === "stop" || label.style === "name" ? 14 : 4, low = left + w / 2 + edge + 4, high = width - right - w / 2 - edge;
             if (x > left - 30 && x < width + 30 && low < high) x = Math.min(high, Math.max(low, x));
           }
           const next = [x - w / 2 - pad, y - h / 2 - pad / 2, x + w / 2 + pad, y + h / 2 + pad / 2];

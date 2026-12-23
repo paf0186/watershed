@@ -56,6 +56,7 @@ export class Picture {
     this.stage.addOverlay((_, now) => this.labels.draw(now));
     this.listen(canvas);
     const watch = (run: () => void) => this.stops.push(effect(run));
+    this.stage.moved = () => { this.inView = null; };
     watch(() => { this.stage.still = s.still.value; });
     watch(() => { s.dark.value; s.theme.value; this.palette = readTheme(); this.stage.setTheme(this.palette); });
     watch(() => { if (s.model.value && s.model.value !== this.model) this.setModel(s.model.value); });
@@ -79,13 +80,16 @@ export class Picture {
     });
     this.slots = colourSlots(model, this.ground, apart);
     this.tiles = functionTiles(model);
-    this.layout = this.laid.value = null; this.framed = ""; this.bandsFor = null; this.digest = null;
+    this.inView = null; this.layout = this.laid.value = null; this.framed = ""; this.bandsFor = null; this.digest = null;
     this.stage.reset(n + this.ground.length, this.tiles);
     this.labels.reset();
   }
 
   get blocks(): number { return this.model ? this.model.nFiles + this.ground.length : 0; }
 
+  private space = "";
+  /** The files last brought into view, until the reader moves on. */
+  private inView: number[] | null = null;
   private room = signal(1.4);
   private laid = signal<Layout | null>(null);
   private drawnRoom = 0;
@@ -350,12 +354,19 @@ export class Picture {
   /** After the window or a panel changed size: show everything again if everything was showing. */
   refit(): void {
     const { width, height } = this.stage.size, { left, right, top, bottom } = this.stage.edges;
-    if (!this.stage.whole && this.framed) return;
+    const space = [width, height, left, right, top, bottom].join(), same = space === this.space;
+    this.space = space;
+    if (!this.stage.whole && this.framed) {
+      // The same for what was brought into view, such as a link that opened before there was a size.
+      if (!same && this.inView) this.see(this.inView, 0);
+      return;
+    }
     this.room.value = Math.round(12 * (width - left - right) / Math.max(1, height - top - bottom)) / 12;
     if (this.framed) this.stage.home(0, HOME[this.scene]);
   }
 
   home(): void {
+    this.inView = null;
     this.stage.home(1000, HOME[this.scene]);
     this.framed = `${this.model?.core.project.id} ${this.scene}`;
   }
@@ -380,7 +391,7 @@ export class Picture {
       && Math.hypot(p.x - q.x, p.y - q.y) > 9;
   }
 
-  private see(files: number[]): void {
+  private see(files: number[], ms = 900): void {
     const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
     for (const f of files) {
       const b = this.layout!.boxes.subarray(f * STRIDE, f * STRIDE + STRIDE);
@@ -394,7 +405,8 @@ export class Picture {
     // One small block alone would fill the view and lose its surroundings.
     const room = this.scene === "map" ? 24 : 30;
     [0, 2].forEach((k) => { const lack = room - (max[k] - min[k]); if (lack > 0) { min[k] -= lack / 2; max[k] += lack / 2; } });
-    this.stage.frameBox(min, max, 900, { margin: 1.15 });
+    this.stage.frameBox(min, max, ms, { margin: files.length > 1 ? 1.3 : 1.15 });
+    this.inView = files;
   }
 
   // -- pointer -------------------------------------------------------------

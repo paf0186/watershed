@@ -291,3 +291,21 @@ test("a stack trace can be passed on as a link", async ({ page }) => {
   await page.keyboard.press("5");
   await expect(page.locator(".trace-row")).toContainText("app_write");
 });
+
+test("a link puts what it names in the free part of the picture, as the keys do", async ({ page }) => {
+  const at = () => look(page, (w) => {
+    const { picture, state } = w, b = picture.layout.boxes, i = state.place.value.file * 6;
+    return picture.stage.project(b[i], b[i + 1] + b[i + 4], b[i + 2]);
+  });
+  await open(page, "#/sample/map?tour=write.2");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("]");
+  await page.waitForTimeout(300);
+  const walked = await at();
+  await page.goto("about:blank");
+  await open(page, "#/sample/map?tour=write.3");
+  await page.waitForTimeout(300);
+  const linked = await at(), edges = await look(page, (w) => w.picture.stage.edges);
+  expect(walked.x).toBeGreaterThan(edges.left + 40);
+  expect(linked.x).toBeGreaterThan(edges.left + 40);
+});

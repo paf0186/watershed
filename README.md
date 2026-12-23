@@ -44,7 +44,7 @@ The calls come from reading the source, not from running it.
 - **Calls through function pointers** are worked out by following assignments. They show every function that could answer, which is sometimes more than ever do.
 - **A method call on an object of unknown type** is matched by name, and marked "likely".
 - **Code built by macros, or chosen at run time,** can be missed.
-- **The levels are a best fit.** Real code has loops and callbacks, so some calls always go sideways or up. The help says how many fit for each project.
+- **The levels are a best fit.** Real code has loops and callbacks, so some calls always go sideways or up. The help says how many go down in each project: 92% in Lustre.
 
 ## How it works
 
